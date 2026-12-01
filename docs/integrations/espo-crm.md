@@ -14,9 +14,11 @@ The flowcharts compose request bodies based on three distinct workflows.
 
 ![Espo flowchart for saving a single feedback item](../assets/espo_feedback_save_flow.png)
 
-These use all single-feedback record endpoints such as `summarize`, `detect-sensitive` and `assign-codes`. These are all executed at once.
+The flow calls `summarize`, `detect-sensitive` and `assign-codes` independently when their status is `requested` (also `queued` for summarization).
 
-> **Note:** The entire coding framework (all codingLevel1, codingLevel2, codingLevel3 items) is sent to the `assign-codes` endpoint. This allows the inference to be stateless.
+Only the coding branch builds and sends the coding framework (`codingLevel1/2/3`) to `assign-codes`. Summary and sensitivity detection do not use `$$rootCodes`: they work without coding entities or fields when coding is not requested. Missing coding labels are sent as nullable metadata. Empty coding fields on a record do not prevent coding against a configured framework.
+
+Non-coding installations must not request coding; an explicit coding request still requires its framework and output fields. Each enabled endpoint needs its own status, output and error fields (listed below), feedback text, `QFA_API_BASE_URL`, `QFA_API_KEY` and a working BPM runner. These remain configuration requirements, not optional coding dependencies.
 
 ### Insight saving flow
 

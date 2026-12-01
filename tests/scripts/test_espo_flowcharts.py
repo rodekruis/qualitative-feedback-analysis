@@ -50,6 +50,23 @@ def test_no_json_literals_in_formulas(path):
     )
 
 
+@pytest.mark.parametrize("path", FLOWCHARTS, ids=lambda p: p.name)
+def test_flows_follow_their_endpoints(path):
+    """Espo's diagram stops rendering at a flow listed before one of its endpoints."""
+    seen = set()
+    forward_refs = []
+    for node in _nodes(path):
+        if node["type"] != "flow":
+            seen.add(node["id"])
+            continue
+        forward_refs += [
+            node[end] for end in ("startId", "endId") if node[end] not in seen
+        ]
+    assert forward_refs == [], (
+        f"{path.name}: flows reference elements listed after them."
+    )
+
+
 _REPLACE_CALL = re.compile(
     r"string\\replace\([^,]+,\s*(\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')"
 )
