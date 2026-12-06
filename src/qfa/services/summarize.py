@@ -319,9 +319,8 @@ class SummarizeService:
         if self._background_judges is not None:
             self._background_judges.schedule(
                 self._judge_aggregate(
-                    judge_system=_build_judge_system_message(
-                        anonymized_user_message, response.structured.summary
-                    ),
+                    source_text=anonymized_user_message,
+                    summary=response.structured.summary,
                     tenant_id=request.tenant_id,
                 ),
                 name="summarize_bulk:judge",
@@ -345,12 +344,16 @@ class SummarizeService:
             }
         )
 
-    async def _judge_aggregate(self, judge_system: str, tenant_id: str) -> None:
+    async def _judge_aggregate(
+        self, *, source_text: str, summary: str, tenant_id: str
+    ) -> None:
         """Judge an aggregate summary and send its scores to Langfuse.
 
         Runs in a background task, after the response is sent, so it has no
-        request deadline: ``LLM_TIMEOUT_SECONDS`` bounds each attempt.
+        request deadline: ``LLM_TIMEOUT_SECONDS`` bounds each attempt. The
+        prompt is built here too, so no judge step can fail the request.
         """
+        judge_system = _build_judge_system_message(source_text, summary)
         with judge_call():
             judge_response = await self._judge_llm.complete(
                 system_message=judge_system,

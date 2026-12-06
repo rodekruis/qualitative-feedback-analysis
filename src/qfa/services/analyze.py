@@ -375,12 +375,10 @@ class AnalyzeService:
         if self._background_judges is not None:
             self._background_judges.schedule(
                 self._judge_single_pass(
-                    judge_system=build_analyze_judge_system_message(
-                        source_text=anonymized_user_message,
-                        analyst_prompt=anonymized_prompt,
-                        analysis=analyse_response.structured,
-                        output_language=request.output_language,
-                    ),
+                    source_text=anonymized_user_message,
+                    analyst_prompt=anonymized_prompt,
+                    analysis=analyse_response.structured,
+                    output_language=request.output_language,
                     tenant_id=request.tenant_id,
                 ),
                 name="analyze_bulk:judge",
@@ -400,12 +398,27 @@ class AnalyzeService:
 
         return AnalysisResultModel(result=analysis_text, coding_trends=trend_table)
 
-    async def _judge_single_pass(self, judge_system: str, tenant_id: str) -> None:
+    async def _judge_single_pass(
+        self,
+        *,
+        source_text: str,
+        analyst_prompt: str,
+        analysis: str,
+        output_language: str | None,
+        tenant_id: str,
+    ) -> None:
         """Judge a single_pass analysis and send its scores to Langfuse.
 
         Runs in a background task, after the response is sent, so it has no
-        request deadline: ``LLM_TIMEOUT_SECONDS`` bounds each attempt.
+        request deadline: ``LLM_TIMEOUT_SECONDS`` bounds each attempt. The
+        prompt is built here too, so no judge step can fail the request.
         """
+        judge_system = build_analyze_judge_system_message(
+            source_text=source_text,
+            analyst_prompt=analyst_prompt,
+            analysis=analysis,
+            output_language=output_language,
+        )
         with judge_call():
             judge_response = await self._judge_llm.complete(
                 system_message=judge_system,
