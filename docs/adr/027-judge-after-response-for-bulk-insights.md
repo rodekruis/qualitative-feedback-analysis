@@ -36,7 +36,9 @@ That time was added to every insight request (#520).
    `clarity` and `quality_text`. For `single_pass`, `uncertainty_explanation`
    is `null`. The flowchart stops writing `qualityScore` and `qualityText`.
 5. The background judge has no request deadline. Each attempt uses
-   `LLM_TIMEOUT_SECONDS`. There is no retry and no concurrency limit: prd ran
+   `LLM_TIMEOUT_SECONDS`, and the LLM client retries transient failures
+   within `LLM_RETRY_BUDGET_MULTIPLIER` times that, as for every call. There
+   is no second try after that budget and no concurrency limit: prd ran
    about 170 bulk judges in 30 days, so about one at a time.
 6. A judge failure is logged as a warning with its error class and never
    changes the response. Before this decision, a malformed `summarize_bulk`
