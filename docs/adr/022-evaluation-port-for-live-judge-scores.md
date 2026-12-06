@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted. The `analyze_bulk` and `summarize_bulk` judges now send their
+scores after the response, see
+[ADR-027](027-judge-after-response-for-bulk-insights.md).
 
 ## Context
 

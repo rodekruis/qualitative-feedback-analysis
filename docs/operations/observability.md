@@ -132,10 +132,21 @@ judge components: call_id=<uuid> faithfulness=0.900 coverage=0.800 clarity=0.400
 
 `call_id` is the same UUID as `X-Request-ID` and `llm_calls.call_id`, so the
 line joins the cost rows for that request. Outside an HTTP request it is `-`.
-A judge failure logs no such line — the existing
-`Analyse judge call failed: error_class=...` warning stands. Hierarchical
-keeps only its per-chunk DEBUG line until per-chunk aggregation lands.
-The uncertainty explanation is LLM free text and is never logged.
+Hierarchical keeps only its per-chunk DEBUG line until per-chunk aggregation
+lands. The uncertainty explanation is LLM free text and is never logged.
+
+### Judges after the response (bulk endpoints)
+
+The `analyze_bulk` (`single_pass`) and `summarize_bulk` judges run after the
+response is sent, in a background task (#520, ADR-027). Expect these effects:
+
+- The log line and the Langfuse scores appear seconds after the request log
+  line, not before it. They keep the request's `call_id`.
+- A judge failure logs `Background judge failed: name=<site>:judge
+  error_class=...` and never changes the response.
+- On shutdown the app waits up to 30 seconds for running judges, then
+  cancels them and logs `Cancelling N background judge task(s)`. A cancelled
+  or crashed judge sends no scores. Its request has no scores in Langfuse.
 
 ## Live judge scores (Langfuse)
 

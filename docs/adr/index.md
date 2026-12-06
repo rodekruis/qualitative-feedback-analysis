@@ -35,6 +35,7 @@ to them, the options considered, and the reasoning behind the chosen approach.
 | [024](024-prompt-port-langfuse-mirror.md) | `PromptPort` and a push-based Langfuse prompt mirror | Accepted |
 | [025](025-registry-derived-deploy-digest.md) | Derive the deploy digest from the registry, cross-checked against the release body | Accepted |
 | [026](026-azure-api-version-by-model-provider.md) | Pick the Azure API version from the model provider, `v1` for Azure OpenAI | Accepted |
+| [027](027-judge-after-response-for-bulk-insights.md) | Run the bulk insight judges after the response | Accepted |
 
 ## Obsolete
 
@@ -70,5 +71,6 @@ to them, the options considered, and the reasoning behind the chosen approach.
 024-prompt-port-langfuse-mirror
 025-registry-derived-deploy-digest
 026-azure-api-version-by-model-provider
+027-judge-after-response-for-bulk-insights
 obsolete/008-keep-orchestrator-port
 ```

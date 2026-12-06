@@ -127,14 +127,18 @@ These CSV files serve as the versioning mechanism: whenever a flowchart is updat
 
 ## Display output
 
-Both bulk endpoints return the same four fields for EspoCRM to write to separate entity fields:
+Both bulk endpoints return the same two fields for EspoCRM to write to separate entity fields:
 
 | API field | EspoCRM field | Notes |
 |---|---|---|
 | `pretty_output` | `modelResponse` | Output text verbatim — no quality header, title, or separator. |
-| `quality_text` | `qualityText` | Dots and percentage, e.g. `"●●●●● 100%"`. `null` only for `analyze-bulk` when the judge call failed. |
-| `quality_score` | `qualityScore` | Float in [0, 1]. `null` only for `analyze-bulk` when the judge call failed. |
 | `title` | `title` | `"Analysis"` for `analyze-bulk`; LLM-generated title for `summarize-bulk`. |
+
+The bulk endpoints return no judge score (#520). Their judge runs after
+the response, so EspoCRM does not wait for it, and its scores go to Langfuse
+only. Import the updated `Insight_creation_flowchart.csv`, which no longer
+writes `qualityText` or `qualityScore`, before you deploy a backend that
+includes #520.
 
 ### Hyperlinking records in insight text
 
