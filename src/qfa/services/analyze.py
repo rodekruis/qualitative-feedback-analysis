@@ -41,6 +41,7 @@ from qfa.domain.models import (
     record_text,
 )
 from qfa.domain.ports import AnonymizationPort, EmbeddingPort, EvaluationPort, LLMPort
+from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.call_context import judge_call
 from qfa.services.clustering import cluster_records
 from qfa.services.coding_trends import build_coding_trend_table
@@ -63,7 +64,6 @@ from qfa.services.prompt_names import (
     prompt_ref,
 )
 from qfa.services.prompts import (
-    JUDGE_UNAVAILABLE_EXPLANATION,
     JUDGE_USER_MESSAGE,
     build_analyze_judge_system_message,
     build_analyze_user_message,
@@ -195,6 +195,10 @@ class AnalyzeService:
         call this service makes simply carries no prompt-version span
         attribute — the same as a name absent because Langfuse is
         unconfigured or its push failed.
+    background_judges : BackgroundJudgeRunner | None
+        Runs the single_pass judge after the response (#520). ``None`` (the
+        default, for tests and scripts) skips that judge. The hierarchical
+        leaf judges still run inside the request.
     """
 
     # Entity types whose placeholders are NOT restored in `analyze` output.
@@ -219,10 +223,12 @@ class AnalyzeService:
         judge_llm: LLMPort | None = None,
         evaluator: EvaluationPort | None = None,
         prompt_versions: dict[str, int] | None = None,
+        background_judges: BackgroundJudgeRunner | None = None,
     ) -> None:
         self._executor = executor
         self._llm = llm
         self._evaluator = evaluator
+        self._background_judges = background_judges
         # {} (never None) so every call site can .get(name) unconditionally;
         # a name absent here (Langfuse unconfigured, or its push failed) just
         # means that flow's LLM call carries no prompt-version span attribute
@@ -265,8 +271,9 @@ class AnalyzeService:
     ) -> AnalysisResultModel:
         """Analyze a batch of feedback records.
 
-        Two LLM calls are issued: the analysis itself, then a judge call
-        that produces ``quality_score`` and ``uncertainty_explanation``.
+        Returns after the analysis call. The judge call is handed to
+        ``background_judges`` and runs after the response, sending its scores
+        to Langfuse only (#520, ADR-027).
 
         Also computes the deterministic ``coding_trends`` table from
         record metadata (no LLM, no chunking) and returns it. The table
@@ -285,8 +292,7 @@ class AnalyzeService:
         Edge cases
         ----------
         - ``mode`` other than ``"single_pass"`` → 422.
-        - Judge call failure → 200 with ``quality_score=null`` and the
-          constant unavailable-judge explanation.
+        - A judge failure is logged by the runner and never reaches the caller.
         - Estimated tokens above the cap → 413 ``payload_too_large``;
           reduce the batch size. Hierarchical / map-reduce is tracked in #124.
         - Existing regex prompt-injection tripwire still applies and
@@ -366,48 +372,19 @@ class AnalyzeService:
             request.espo_meeting_base_url,
         )
 
-        quality_score: float | None
-        uncertainty_explanation: str
-        components: JudgeComponents | None
-        try:
-            judge_timeout = self._executor.check_deadline_and_get_timeout(deadline)
-            judge_system = build_analyze_judge_system_message(
-                source_text=anonymized_user_message,
-                analyst_prompt=anonymized_prompt,
-                analysis=analyse_response.structured,
-                output_language=request.output_language,
-            )
-            with judge_call():
-                judge_response = await self._judge_llm.complete(
-                    system_message=judge_system,
-                    user_message=JUDGE_USER_MESSAGE,
+        if self._background_judges is not None:
+            self._background_judges.schedule(
+                self._judge_single_pass(
+                    judge_system=build_analyze_judge_system_message(
+                        source_text=anonymized_user_message,
+                        analyst_prompt=anonymized_prompt,
+                        analysis=analyse_response.structured,
+                        output_language=request.output_language,
+                    ),
                     tenant_id=request.tenant_id,
-                    response_model=str,
-                    timeout=judge_timeout,
-                    prompt=prompt_ref(self._prompt_versions, ANALYZE_JUDGE),
-                )
-            judged = _parse_analyze_judge_response(judge_response.structured)
-            quality_score = judged.quality_score
-            uncertainty_explanation = judged.uncertainty_explanation
-            components = judged.components
-        except (
-            LLMError,
-            LLMTimeoutError,
-            LLMRateLimitError,
-            ValidationError,
-            AnalysisError,
-        ) as exc:
-            logger.warning(
-                "Analyse judge call failed: error_class=%s",
-                type(exc).__name__,
+                ),
+                name="analyze_bulk:judge",
             )
-            quality_score = None
-            uncertainty_explanation = JUDGE_UNAVAILABLE_EXPLANATION
-            components = None
-
-        if components is not None:
-            log_judge_components(logger, components)
-            record_judge_scores(self._evaluator, components)
 
         # Deterministic, non-LLM coding-trend table from ORIGINAL metadata
         # (metadata is not anonymised; codes/dates are not PII). Built for
@@ -421,13 +398,26 @@ class AnalyzeService:
             ),
         )
 
-        return AnalysisResultModel(
-            result=analysis_text,
-            quality_score=quality_score,
-            uncertainty_explanation=uncertainty_explanation,
-            components=components,
-            coding_trends=trend_table,
-        )
+        return AnalysisResultModel(result=analysis_text, coding_trends=trend_table)
+
+    async def _judge_single_pass(self, judge_system: str, tenant_id: str) -> None:
+        """Judge a single_pass analysis and send its scores to Langfuse.
+
+        Runs in a background task, after the response is sent, so it has no
+        request deadline: ``LLM_TIMEOUT_SECONDS`` bounds each attempt.
+        """
+        with judge_call():
+            judge_response = await self._judge_llm.complete(
+                system_message=judge_system,
+                user_message=JUDGE_USER_MESSAGE,
+                tenant_id=tenant_id,
+                response_model=str,
+                timeout=self._executor.llm_timeout_seconds,
+                prompt=prompt_ref(self._prompt_versions, ANALYZE_JUDGE),
+            )
+        judged = _parse_analyze_judge_response(judge_response.structured)
+        log_judge_components(logger, judged.components)
+        record_judge_scores(self._evaluator, judged.components)
 
     async def analyze_hierarchical(
         self,

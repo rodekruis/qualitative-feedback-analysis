@@ -841,8 +841,8 @@ def _make_lifespan(llm_factory: LLMFactory):
            Langfuse prompt-sync result ``build_services`` already computed,
            #398) on ``app.state`` for routes/middleware to read.
 
-        On shutdown the DB engine's connection pool is the only resource
-        this lifespan explicitly tears down. The process-lifetime
+        On shutdown the lifespan first drains the background judge runner
+        (up to 30s, #520), then disposes of the DB engine's connection pool. The process-lifetime
         ``PresidioAnonymizer``'s ``ThreadPoolExecutor`` (see
         ``qfa.api.composition.build_services``) needs no teardown here
         either: ``concurrent.futures`` registers an ``atexit`` hook that
@@ -931,6 +931,8 @@ def _make_lifespan(llm_factory: LLMFactory):
 
         yield
 
+        # Before the engine goes: a running judge still writes its usage row.
+        await services.background_judges.drain()
         await engine.dispose()
 
     return lifespan

@@ -27,6 +27,7 @@ Run::
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -46,7 +47,7 @@ from _common import (
     run_metadata,
     with_score_metadata,
 )
-from analyze_scorers import judge_scores, score_answer
+from analyze_scorers import JUDGE_SCORE_NAMES, judge_scores, score_answer
 
 EXPERIMENT_NAME = "analyze-bulk"
 
@@ -76,6 +77,10 @@ REQUEST_TIMEOUT_SECONDS = 1300.0
 JUDGE_TRACE_TIMEOUT_SECONDS = 60.0
 JUDGE_POLL_INTERVAL_SECONDS = 2.0
 JUDGE_OBSERVATION_NAME = "analyze:judge"
+
+# The single_pass judge runs after the response (#520), so its scores reach
+# the request's trace one judge call plus one ingestion lag later.
+JUDGE_SCORES_TIMEOUT_SECONDS = 120.0
 
 DATASET_METADATA_KEYS = (
     "records_dataset",
@@ -209,12 +214,47 @@ def outcome_of(status: int, body: Mapping[str, Any] | None) -> str:
     return "error"
 
 
+def read_judge_scores(
+    langfuse: Any,
+    trace_id: str,
+    timeout: float = JUDGE_SCORES_TIMEOUT_SECONDS,
+) -> dict[str, float]:
+    """The judge scores in ``JUDGE_SCORE_NAMES`` on ``trace_id``, read from Langfuse.
+
+    Polls until all of them are present or ``timeout`` seconds pass, then
+    returns what it found. A name that never appears is left out, so a
+    failed judge shows as a missing score, as before #520. Blocking: call
+    it from a thread inside the async task.
+    """
+    deadline = time.monotonic() + timeout
+    found: dict[str, float] = {}
+    while True:
+        try:
+            trace = langfuse.api.trace.get(trace_id)
+        except NotFoundError:
+            trace = None
+        if trace is not None:
+            found = {
+                score.name: score.value
+                for score in trace.scores
+                if score.name in JUDGE_SCORE_NAMES
+            }
+        if len(found) == len(JUDGE_SCORE_NAMES) or time.monotonic() >= deadline:
+            return found
+        time.sleep(JUDGE_POLL_INTERVAL_SECONDS)
+
+
 def _make_analyze(
     base_url: str,
     api_key: str,
     records_by_version: Mapping[tuple[str, str], Mapping[str, Mapping[str, Any]]],
+    langfuse: Any = None,
 ) -> Callable[..., Any]:
-    """Bind the harness's collaborators into a task matching Langfuse's ``TaskFunction`` shape."""
+    """Bind the harness's collaborators into a task matching Langfuse's ``TaskFunction`` shape.
+
+    With ``langfuse``, an ``ok`` single_pass case also waits for its judge
+    scores on the request's trace and adds them to the output.
+    """
 
     async def analyze(*, item: Any, **kwargs: Any) -> dict[str, Any]:
         """Send one case's prompt and records, and map the response to an outcome."""
@@ -258,11 +298,18 @@ def _make_analyze(
                 "error": response_body,
             }
 
+        request_id = response.headers.get("x-request-id")
+        judge = {}
+        if langfuse is not None and request_id and item.input["mode"] == "single_pass":
+            judge = await asyncio.to_thread(
+                read_judge_scores, langfuse, request_id.replace("-", "")
+            )
         return {
             **response_body,
+            **judge,
             "outcome": "ok",
             "status": response.status_code,
-            "request_id": response.headers.get("x-request-id"),
+            "request_id": request_id,
         }
 
     return analyze
@@ -333,10 +380,10 @@ def save_answers(item_results: Sequence[Any], run_name: str) -> Path:
     Holds everything ``score_answer`` needs — the answer, the key and the
     ids that were sent — so a changed scorer can be tried on a finished
     run at no cost. ``faithfulness`` and ``uncertainty_explanation`` ride
-    along because a review of a low-faithfulness case compares the records
-    that explanation names with their labels, and the Langfuse UI is the
-    only other place that holds them. A case that is not ``ok`` has a null
-    ``analysis``.
+    along for the review of a low-faithfulness case. Since #520 the
+    single_pass ``faithfulness`` comes from the request's Langfuse trace,
+    and its ``uncertainty_explanation`` is null. A case that is not ``ok``
+    has a null ``analysis``.
     """
     ANSWERS_DIR.mkdir(parents=True, exist_ok=True)
     path = ANSWERS_DIR / f"{run_name}.jsonl"
@@ -424,7 +471,7 @@ def main() -> None:
     result = dataset.run_experiment(
         name=EXPERIMENT_NAME,
         run_name=run_name,
-        task=_make_analyze(base_url, api_key, records_by_version),
+        task=_make_analyze(base_url, api_key, records_by_version, langfuse),
         evaluators=with_score_metadata(
             [
                 _judge_scores_evaluator,

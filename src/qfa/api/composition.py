@@ -63,6 +63,7 @@ from qfa.adapters.presidio_anonymizer import PresidioAnonymizer
 from qfa.adapters.prompts import LangfusePromptAdapter, NoOpPromptAdapter
 from qfa.domain.ports import EmbeddingPort, EvaluationPort, LLMPort
 from qfa.services.analyze import AnalyzeService
+from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.coding import CodingService
 from qfa.services.llm_call_executor import LLMCallExecutor
 from qfa.services.prompt_registry import SYSTEM_PROMPTS
@@ -120,6 +121,9 @@ class ServiceGraph:
         :func:`build_prompt_versions` call this graph's construction makes.
         The lifespan reads this once and republishes it as
         ``app.state.prompt_versions`` (#398).
+    background_judges : BackgroundJudgeRunner
+        The one runner the analyze-bulk and summarize-bulk judges run on after
+        the response (#520). The lifespan drains it on shutdown.
     """
 
     sensitivity: SensitivityService
@@ -127,6 +131,7 @@ class ServiceGraph:
     analyze: AnalyzeService
     summarize: SummarizeService
     prompt_versions: dict[str, int]
+    background_judges: BackgroundJudgeRunner
 
 
 def resolve_judge_llm_settings(
@@ -480,6 +485,8 @@ def build_services(
         max_total_tokens=settings.llm.max_total_tokens,
     )
 
+    background_judges = BackgroundJudgeRunner()
+
     analyze = AnalyzeService(
         executor=executor,
         llm=llm,
@@ -491,6 +498,7 @@ def build_services(
         embedder=embedder,
         evaluator=evaluator,
         prompt_versions=prompt_versions,
+        background_judges=background_judges,
     )
 
     return ServiceGraph(
@@ -524,8 +532,10 @@ def build_services(
             executor=executor,
             evaluator=evaluator,
             prompt_versions=prompt_versions,
+            background_judges=background_judges,
         ),
         prompt_versions=prompt_versions,
+        background_judges=background_judges,
     )
 
 

@@ -336,23 +336,13 @@ class AnalysisResultModel(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     result: str = Field(description="Analysis output text.")
-    quality_score: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description="Judge model score in [0,1]; ``None`` when the judge call failed.",
-    )
-    components: JudgeComponents | None = Field(
+    uncertainty_explanation: str | None = Field(
         default=None,
         description=(
-            "Judge faithfulness/coverage/clarity; ``None`` when the judge "
-            "call failed, and for hierarchical mode until per-chunk "
-            "aggregation lands."
+            "Explanation built from the leaf-judge scores for the hierarchical"
+            " path; ``None`` for single_pass, whose judge runs after the"
+            " response (#520)."
         ),
-    )
-    uncertainty_explanation: str = Field(
-        default="",
-        description="Natural-language explanation from the judge model.",
     )
     confidence: float | None = Field(
         default=None,
@@ -511,19 +501,15 @@ class SummaryCommunityMeetingResultModel(BaseModel):
 class AggregateSummaryResultModel(BaseModel):
     """The result of summarizing multiple feedback records as a single aggregate.
 
-    # TODO come up with nice solution for non-mutable quality-score, so this can be a frozen class.
+    Also the generation call's ``response_model``, so every field here is one
+    the LLM must fill. The judge scores go to Langfuse only (#520).
     """
+
+    model_config = ConfigDict(frozen=True)
 
     title: str = Field(description="Generated short title for the aggregate summary.")
     summary: str = Field(
         description="Generated markdown summary ordered by theme frequency."
-    )
-    quality_score: float = Field(
-        description="Judge model score for summary quality in the range 0.0-1.0.",
-    )
-    components: JudgeComponents | None = Field(
-        default=None,
-        description="Judge faithfulness/coverage/clarity; ``None`` when the judge call failed.",
     )
 
 

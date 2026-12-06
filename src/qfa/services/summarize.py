@@ -40,6 +40,7 @@ from qfa.domain.models import (
     SummaryResultModel,
 )
 from qfa.domain.ports import AnonymizationPort, EvaluationPort, LLMPort
+from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.call_context import judge_call
 from qfa.services.judge_scoring import (
     log_judge_components,
@@ -180,9 +181,10 @@ def _build_judge_system_message(source_text: str, summary: str) -> str:
 class SummarizeService:
     """Summarisation use cases: one aggregate summary, or one per record.
 
-    Both methods issue two LLM calls — the summary itself on ``llm``, then a
+    Every method issues two LLM calls — the summary itself on ``llm``, then a
     free-text judge call on ``judge_llm`` that reports faithfulness/coverage/
-    clarity, from which ``quality_score`` is derived.
+    clarity, from which ``quality_score`` is derived. ``summarize_bulk``
+    returns before its judge call, which runs on ``background_judges``.
 
     Parameters
     ----------
@@ -219,6 +221,10 @@ class SummarizeService:
         call this service makes simply carries no prompt-version span
         attribute, the same as a name absent because Langfuse is
         unconfigured or its push failed.
+    background_judges : BackgroundJudgeRunner | None
+        Runs the ``summarize_bulk`` judge after the response (#520). ``None``
+        (the default, for tests and scripts) skips that judge. The other
+        summarize paths still judge inside the request.
     """
 
     def __init__(
@@ -229,8 +235,10 @@ class SummarizeService:
         judge_llm: LLMPort | None = None,
         evaluator: EvaluationPort | None = None,
         prompt_versions: dict[str, int] | None = None,
+        background_judges: BackgroundJudgeRunner | None = None,
     ) -> None:
         self._llm = llm
+        self._background_judges = background_judges
         # Falling back to the primary client keeps the default (no
         # JUDGE_LLM_MODEL) behaviour identical to before the judge connection
         # existed, and means call sites never branch — they just use
@@ -308,26 +316,16 @@ class SummarizeService:
             prompt=prompt_ref(self._prompt_versions, SUMMARIZE_AGGREGATE_SYSTEM),
         )
 
-        judge_system = _build_judge_system_message(
-            anonymized_user_message, response.structured.summary
-        )
-
-        judge_timeout = self._executor.check_deadline_and_get_timeout(deadline)
-        with judge_call():
-            judge_response = await self._judge_llm.complete(
-                system_message=judge_system,
-                user_message=JUDGE_USER_MESSAGE,
-                tenant_id=request.tenant_id,
-                response_model=str,
-                timeout=judge_timeout,
-                prompt=prompt_ref(self._prompt_versions, SUMMARIZE_JUDGE),
+        if self._background_judges is not None:
+            self._background_judges.schedule(
+                self._judge_aggregate(
+                    judge_system=_build_judge_system_message(
+                        anonymized_user_message, response.structured.summary
+                    ),
+                    tenant_id=request.tenant_id,
+                ),
+                name="summarize_bulk:judge",
             )
-        components = _parse_judge_quality_score(judge_response.structured)
-        log_judge_components(logger, components)
-        record_judge_scores(self._evaluator, components)
-
-        response.structured.quality_score = components.quality_score
-        response.structured.components = components
 
         return_model_as_string = response.structured.model_dump_json()
         unanonymized_return_model_as_string = self._executor.deanonymize_json(
@@ -346,6 +344,25 @@ class SummarizeService:
                 )
             }
         )
+
+    async def _judge_aggregate(self, judge_system: str, tenant_id: str) -> None:
+        """Judge an aggregate summary and send its scores to Langfuse.
+
+        Runs in a background task, after the response is sent, so it has no
+        request deadline: ``LLM_TIMEOUT_SECONDS`` bounds each attempt.
+        """
+        with judge_call():
+            judge_response = await self._judge_llm.complete(
+                system_message=judge_system,
+                user_message=JUDGE_USER_MESSAGE,
+                tenant_id=tenant_id,
+                response_model=str,
+                timeout=self._executor.llm_timeout_seconds,
+                prompt=prompt_ref(self._prompt_versions, SUMMARIZE_JUDGE),
+            )
+        components = _parse_judge_quality_score(judge_response.structured)
+        log_judge_components(logger, components)
+        record_judge_scores(self._evaluator, components)
 
     async def summarize(
         self,

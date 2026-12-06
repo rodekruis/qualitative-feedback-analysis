@@ -39,6 +39,7 @@ from qfa.domain.models import (
 )
 from qfa.domain.ports import AnonymizationPort, EvaluationPort, LLMPort
 from qfa.domain.usage_models import Operation
+from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.call_context import call_scope
 from qfa.services.llm_call_executor import LLMCallExecutor
 from qfa.services.prompts import SOURCE_COMPARISON_PROMPT
@@ -124,12 +125,8 @@ def _make_community_meeting_request(
     )
 
 
-def _make_aggregate_summary_result(title="Title", summary="- Point", quality_score=0.0):
-    return AggregateSummaryResultModel(
-        title=title,
-        summary=summary,
-        quality_score=quality_score,
-    )
+def _make_aggregate_summary_result(title="Title", summary="- Point"):
+    return AggregateSummaryResultModel(title=title, summary=summary)
 
 
 def _judge_text(faithfulness=0.9, coverage=0.8, clarity=0.7, explanation="ok"):
@@ -271,7 +268,8 @@ def _build_service(
     """Build a ``SummarizeService`` over the real executor.
 
     ``max_total_tokens`` feeds the executor's budget guard, which only
-    ``summarize_bulk`` runs.
+    ``summarize_bulk`` runs. A real ``BackgroundJudgeRunner`` is injected;
+    call :func:`_drain` before asserting on the ``summarize_bulk`` judge.
     """
     anonymizer = anonymizer if anonymizer is not None else FakeAnonymizer()
     return SummarizeService(
@@ -280,6 +278,7 @@ def _build_service(
         judge_llm=judge_llm,
         evaluator=evaluator,
         prompt_versions=prompt_versions,
+        background_judges=BackgroundJudgeRunner(),
         executor=LLMCallExecutor(
             llm=llm,
             anonymizer=anonymizer,
@@ -288,6 +287,12 @@ def _build_service(
             max_total_tokens=max_total_tokens,
         ),
     )
+
+
+async def _drain(service: SummarizeService) -> None:
+    """Let the background judge of the last ``summarize_bulk`` call finish."""
+    assert service._background_judges is not None
+    await service._background_judges.drain()
 
 
 class TestTokenLimit:
@@ -403,6 +408,7 @@ class TestSummarizeBulkCommunityMeetingRecords:
         service = _build_service(fake_llm, settings)
 
         await service.summarize_bulk(self._mixed_request(), _future_deadline())
+        await _drain(service)
 
         judge_message = fake_llm.calls[1]["system_message"]
         assert (
@@ -570,14 +576,11 @@ class TestNonTransientError:
         result = await service.summarize_bulk(
             _make_aggregate_request(), _future_deadline()
         )
+        await _drain(service)
 
+        assert result.summary == "- Point one"
         assert len(fake_llm.calls) == 2
-        assert result.components.faithfulness == pytest.approx(0.9)
-        assert result.components.coverage == pytest.approx(0.8)
-        assert result.components.clarity == pytest.approx(0.7)
-        assert result.quality_score == pytest.approx(
-            _weighted_quality_score(0.9, 0.8, 0.7)
-        )
+        assert fake_llm.calls[1]["timeout"] == LLM_TIMEOUT
         assert "Summary:" in fake_llm.calls[1]["system_message"]
         assert "- Point one" in fake_llm.calls[1]["system_message"]
 
@@ -625,14 +628,14 @@ class TestNonTransientError:
     async def test_judge_garbage_reply_raises_analysis_error(self, settings):
         fake_llm = FakeLLMPort(
             responses=[
-                _make_llm_response(structured=_make_aggregate_summary_result()),
+                _make_llm_response(structured=_make_summary_result()),
                 _make_llm_response(structured="not a structured judge reply"),
             ]
         )
         service = _build_service(fake_llm, settings)
 
         with pytest.raises(AnalysisError, match="unparsable response"):
-            await service.summarize_bulk(_make_aggregate_request(), _future_deadline())
+            await service.summarize(_make_summary_request(), _future_deadline())
 
         assert len(fake_llm.calls) == 2
 
@@ -641,16 +644,90 @@ class TestNonTransientError:
         """Out-of-range raises ``AnalysisError`` (→ 502), never ``ValidationError`` (→ 500)."""
         fake_llm = FakeLLMPort(
             responses=[
-                _make_llm_response(structured=_make_aggregate_summary_result()),
+                _make_llm_response(structured=_make_summary_result()),
                 _make_llm_response(structured=_judge_text(faithfulness=1.5)),
             ]
         )
         service = _build_service(fake_llm, settings)
 
         with pytest.raises(AnalysisError):
-            await service.summarize_bulk(_make_aggregate_request(), _future_deadline())
+            await service.summarize(_make_summary_request(), _future_deadline())
 
         assert len(fake_llm.calls) == 2
+
+
+class TestSummarizeBulkJudgeAfterResponse:
+    """The ``summarize_bulk`` judge runs after the response (#520)."""
+
+    @pytest.mark.asyncio
+    async def test_returns_before_the_judge_finishes(self, settings):
+        judge_may_answer = asyncio.Event()
+
+        class BlockingJudge(FakeLLMPort):
+            async def complete(self, *args, **kwargs):
+                await judge_may_answer.wait()
+                return await super().complete(*args, **kwargs)
+
+        evaluator = FakeEvaluationPort()
+        service = _build_service(
+            FakeLLMPort(
+                responses=[
+                    _make_llm_response(structured=_make_aggregate_summary_result())
+                ]
+            ),
+            settings,
+            judge_llm=BlockingJudge(
+                responses=[_make_llm_response(structured=_judge_text())]
+            ),
+            evaluator=evaluator,
+        )
+
+        async with call_scope(TENANT_ID, Operation.SUMMARIZE_AGGREGATE, uuid4()):
+            result = await service.summarize_bulk(
+                _make_aggregate_request(), _future_deadline()
+            )
+
+        assert result.summary == "- Point"
+        assert evaluator.calls == []
+        judge_may_answer.set()
+        await _drain(service)
+        assert "quality_score" in {call["name"] for call in evaluator.calls}
+
+    @pytest.mark.asyncio
+    async def test_bad_judge_reply_never_reaches_the_caller(self, settings, caplog):
+        fake_llm = FakeLLMPort(
+            responses=[
+                _make_llm_response(structured=_make_aggregate_summary_result()),
+                _make_llm_response(structured="not a structured judge reply"),
+            ]
+        )
+        service = _build_service(fake_llm, settings)
+
+        with caplog.at_level(logging.WARNING):
+            result = await service.summarize_bulk(
+                _make_aggregate_request(), _future_deadline()
+            )
+            await _drain(service)
+
+        assert result.summary == "- Point"
+        assert any(
+            "Background judge failed" in record.getMessage()
+            and "AnalysisError" in record.getMessage()
+            for record in caplog.records
+        )
+
+    @pytest.mark.asyncio
+    async def test_generation_schema_has_no_quality_score(self, settings):
+        """The generation call no longer asks the LLM for a quality score."""
+        fake_llm = FakeLLMPort(
+            responses=[_make_llm_response(structured=_make_aggregate_summary_result())]
+        )
+        service = _build_service(fake_llm, settings)
+
+        await service.summarize_bulk(_make_aggregate_request(), _future_deadline())
+
+        schema = fake_llm.calls[0]["response_model"].model_json_schema()
+        assert set(schema["properties"]) == {"title", "summary"}
 
 
 class TestAnonymizationOffEventLoop:
@@ -1056,6 +1133,7 @@ class TestSummarizeJudgeComponentsLog:
                 await service.summarize_bulk(
                     _make_aggregate_request(), _future_deadline()
                 )
+            await _drain(service)
 
         lines = [
             record.getMessage()
@@ -1115,6 +1193,7 @@ class TestSummarizeJudgeScores:
 
         async with call_scope(TENANT_ID, Operation.SUMMARIZE_AGGREGATE, request_id):
             await service.summarize_bulk(_make_aggregate_request(), _future_deadline())
+        await _drain(service)
 
         sent = {call["name"]: call["value"] for call in evaluator.calls}
         assert sent["faithfulness"] == pytest.approx(0.9)
@@ -1192,6 +1271,7 @@ class TestSummarizePromptVersions:
         )
 
         await service.summarize_bulk(_make_aggregate_request(), _future_deadline())
+        await _drain(service)
 
         assert fake_llm.calls[0]["prompt"] == PromptRef(
             name="summarize-aggregate-system", version=2

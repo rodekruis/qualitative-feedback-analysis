@@ -111,6 +111,11 @@ class LLMCallExecutor:
         self._llm_timeout_seconds = llm_timeout_seconds
         self._max_total_tokens = max_total_tokens
 
+    @property
+    def llm_timeout_seconds(self) -> float:
+        """Per-attempt timeout in seconds for a call with no request deadline."""
+        return self._llm_timeout_seconds
+
     def anonymize_records_and_prompt(
         self,
         records: tuple[AnalysisRecord, ...],

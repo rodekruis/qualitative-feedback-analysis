@@ -39,11 +39,11 @@ from qfa.services.analyze import (
     AnalyzeService,
     _parse_analyze_judge_response,
 )
+from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.call_context import call_scope
 from qfa.services.llm_call_executor import LLMCallExecutor
 from qfa.services.prompts import (
     ANALYZE_JUDGE_PROMPT,
-    JUDGE_UNAVAILABLE_EXPLANATION,
     SOURCE_COMPARISON_PROMPT,
 )
 from qfa.settings import OrchestratorSettings
@@ -118,8 +118,11 @@ def _build_analyze_service(
 
     Per ADR-017 there is no fake executor: service tests construct the real
     collaborator over the fake driven adapters, so the deadline arithmetic
-    and token guard under test are the production ones.
+    and token guard under test are the production ones. A real
+    ``BackgroundJudgeRunner`` is injected too; call :func:`_drain` before
+    asserting on the judge call.
     """
+    kwargs.setdefault("background_judges", BackgroundJudgeRunner())
     executor = LLMCallExecutor(
         llm=llm,
         anonymizer=anonymizer,
@@ -135,6 +138,12 @@ def _build_analyze_service(
         max_total_tokens=max_total_tokens,
         **kwargs,
     )
+
+
+async def _drain(service: AnalyzeService) -> None:
+    """Let the background judge of the last ``analyze_bulk`` call finish."""
+    assert service._background_judges is not None
+    await service._background_judges.drain()
 
 
 def _judge_text(faithfulness, coverage, clarity, explanation):
@@ -198,6 +207,7 @@ class TestTokenLimit:
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
         await service.analyze_bulk(request, _future_deadline())
+        await _drain(service)
 
         assert len(fake_llm.calls) == 2
 
@@ -395,6 +405,7 @@ class TestAnalyzeOutputLanguage:
             _make_request(output_language="Dutch"),
             _future_deadline(),
         )
+        await _drain(service)
 
         assert "Dutch" in fake_llm.calls[1]["system_message"]
 
@@ -505,6 +516,7 @@ class TestInjectionSystemPrefix:
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
         await service.analyze_bulk(request, _future_deadline())
+        await _drain(service)
 
         assert len(fake_llm.calls) == 2
 
@@ -518,6 +530,7 @@ class TestInjectionSystemPrefix:
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
         await service.analyze_bulk(request, _future_deadline())
+        await _drain(service)
 
         assert len(fake_llm.calls) == 2
 
@@ -533,6 +546,7 @@ class TestInjectionNullBytes:
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
         await service.analyze_bulk(request, _future_deadline())
+        await _drain(service)
 
         assert len(fake_llm.calls) == 2
 
@@ -548,6 +562,7 @@ class TestInjectionRepeatedChars:
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
         await service.analyze_bulk(request, _future_deadline())
+        await _drain(service)
 
         assert len(fake_llm.calls) == 2
 
@@ -564,6 +579,7 @@ class TestInjectionErrorNoMatchedText:
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
         await service.analyze_bulk(request, _future_deadline())
+        await _drain(service)
 
         assert len(fake_llm.calls) == 2
 
@@ -670,26 +686,16 @@ class TestParseAnalyzeJudgeResponse:
 
 class TestAnalyzeHappyPath:
     @pytest.mark.asyncio
-    async def test_returns_analysis_text_and_judge_fields(self, settings):
-        """Happy path: result carries analysis text + judge score/explanation."""
-        fake_llm = _judging_llm(
-            analysis="Top themes are A and B.",
-            faithfulness=0.9,
-            coverage=0.8,
-            clarity=0.4,
-            explanation="Coverage high, faithfulness strong.",
-        )
+    async def test_returns_analysis_text_without_judge_fields(self, settings):
+        """Happy path: the result carries the analysis only; the judge runs later."""
+        fake_llm = _judging_llm(analysis="Top themes are A and B.")
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
         result = await service.analyze_bulk(_make_request(), _future_deadline())
+        await _drain(service)
 
         assert "Top themes are A and B." in result.result
-        assert result.quality_score == pytest.approx(0.82)
-        assert result.components is not None
-        assert result.components.faithfulness == pytest.approx(0.9)
-        assert result.components.coverage == pytest.approx(0.8)
-        assert result.components.clarity == pytest.approx(0.4)
-        assert result.uncertainty_explanation == "Coverage high, faithfulness strong."
+        assert result.uncertainty_explanation is None
         assert len(fake_llm.calls) == 2
 
     @pytest.mark.asyncio
@@ -819,6 +825,7 @@ class TestAnalyzeHappyPath:
         )
 
         result = await service.analyze_bulk(request, _future_deadline())
+        await _drain(service)
 
         assert "### Records per point\n\n#### Water (7 records)" in result.result
         assert "[Form-1](https://espo.example.com/feedback/id-1)" in result.result
@@ -843,6 +850,7 @@ class TestAnalyzePromptVersions:
         )
 
         await service.analyze_bulk(_make_request(), _future_deadline())
+        await _drain(service)
 
         assert fake_llm.calls[0]["prompt"] == PromptRef(
             name="analyze-single-pass-system", version=3
@@ -861,54 +869,94 @@ class TestAnalyzePromptVersions:
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
         await service.analyze_bulk(_make_request(), _future_deadline())
+        await _drain(service)
 
         assert fake_llm.calls[0]["prompt"] is None
         assert fake_llm.calls[1]["prompt"] is None
 
 
-class TestAnalyzeJudgeFailure:
+class TestAnalyzeJudgeAfterResponse:
+    """The single_pass judge runs after ``analyze_bulk`` returns (#520)."""
+
     @pytest.mark.asyncio
-    async def test_judge_failure_returns_none_score_and_unavailable_text(
-        self, settings
+    async def test_returns_before_the_judge_finishes(self, settings):
+        judge_may_answer = asyncio.Event()
+
+        class BlockingJudge(FakeLLMPort):
+            async def complete(self, *args, **kwargs):
+                await judge_may_answer.wait()
+                return await super().complete(*args, **kwargs)
+
+        judge = BlockingJudge(
+            responses=[_make_llm_response(structured=_judge_text(0.9, 0.8, 0.4, "x"))]
+        )
+        evaluator = FakeEvaluationPort()
+        service = _build_analyze_service(
+            FakeLLMPort(responses=[_make_llm_response(structured="analysis ok")]),
+            FakeAnonymizer(),
+            settings,
+            judge_llm=judge,
+            evaluator=evaluator,
+        )
+
+        async with call_scope(TENANT_ID, Operation.ANALYZE, uuid4()):
+            result = await service.analyze_bulk(_make_request(), _future_deadline())
+
+        assert "analysis ok" in result.result
+        assert evaluator.calls == []
+        judge_may_answer.set()
+        await _drain(service)
+        assert "quality_score" in {call["name"] for call in evaluator.calls}
+
+    @pytest.mark.asyncio
+    async def test_judge_uses_the_configured_llm_timeout(self, settings):
+        """No request deadline applies after the response."""
+        fake_llm = _judging_llm()
+        service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
+
+        await service.analyze_bulk(_make_request(), _future_deadline())
+        await _drain(service)
+
+        assert fake_llm.calls[1]["timeout"] == LLM_TIMEOUT
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            LLMError("judge boom"),
+            LLMBadRequestError("judge rejected", provider_status=400),
+        ],
+    )
+    async def test_judge_failure_never_reaches_the_caller(
+        self, settings, caplog, error
     ):
-        """Judge LLMError → analysis returned with score=None and unavailable text."""
         fake_llm = FakeLLMPort(
             responses=[_make_llm_response(structured="analysis ok")],
-            errors=[None, LLMError("judge boom")],
+            errors=[None, error],
         )
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
-        result = await service.analyze_bulk(_make_request(), _future_deadline())
+        with caplog.at_level(logging.WARNING):
+            result = await service.analyze_bulk(_make_request(), _future_deadline())
+            await _drain(service)
 
-        assert result.quality_score is None
-        assert result.components is None
-        assert result.uncertainty_explanation == JUDGE_UNAVAILABLE_EXPLANATION
         assert "analysis ok" in result.result
+        assert any(
+            "Background judge failed" in record.getMessage()
+            and type(error).__name__ in record.getMessage()
+            for record in caplog.records
+        )
 
     @pytest.mark.asyncio
-    async def test_judge_bad_request_degrades_to_none_score(self, settings):
-        """A judge 400 degrades the score, it does not fail the request (#309).
-
-        The reported symptom — analyze-bulk answering 200 with a null
-        confidence score while the judge model rejects the call — is this
-        behaviour working as designed, and must stay that way whatever the
-        cause of the rejection.
-        """
-        fake_llm = FakeLLMPort(
-            responses=[_make_llm_response(structured="analysis ok")],
-            errors=[
-                None,
-                LLMBadRequestError("judge rejected", provider_status=400),
-            ],
+    async def test_no_runner_means_no_judge_call(self, settings):
+        fake_llm = _judging_llm()
+        service = _build_analyze_service(
+            fake_llm, FakeAnonymizer(), settings, background_judges=None
         )
-        service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
-        result = await service.analyze_bulk(_make_request(), _future_deadline())
+        await service.analyze_bulk(_make_request(), _future_deadline())
 
-        assert result.quality_score is None
-        assert result.components is None
-        assert result.uncertainty_explanation == JUDGE_UNAVAILABLE_EXPLANATION
-        assert "analysis ok" in result.result
+        assert len(fake_llm.calls) == 1
 
 
 class TestAnalyzeJudgeComponentsLog:
@@ -928,6 +976,7 @@ class TestAnalyzeJudgeComponentsLog:
         with caplog.at_level(logging.INFO, logger="qfa.services.analyze"):
             async with call_scope(TENANT_ID, Operation.ANALYZE, request_id):
                 await service.analyze_bulk(_make_request(), _future_deadline())
+            await _drain(service)
 
         lines = [
             record.getMessage()
@@ -954,6 +1003,7 @@ class TestAnalyzeJudgeComponentsLog:
 
         with caplog.at_level(logging.INFO, logger="qfa.services.analyze"):
             await service.analyze_bulk(_make_request(), _future_deadline())
+            await _drain(service)
 
         lines = [
             record.getMessage()
@@ -972,12 +1022,13 @@ class TestAnalyzeJudgeComponentsLog:
         )
         service = _build_analyze_service(fake_llm, FakeAnonymizer(), settings)
 
-        with caplog.at_level(logging.INFO, logger="qfa.services.analyze"):
+        with caplog.at_level(logging.INFO):
             await service.analyze_bulk(_make_request(), _future_deadline())
+            await _drain(service)
 
         messages = [record.getMessage() for record in caplog.records]
         assert not any("judge components:" in message for message in messages)
-        assert any("Analyse judge call failed" in message for message in messages)
+        assert any("Background judge failed" in message for message in messages)
 
 
 class TestAnalyzeJudgeScores:
@@ -994,6 +1045,7 @@ class TestAnalyzeJudgeScores:
 
         async with call_scope(TENANT_ID, Operation.ANALYZE, request_id):
             await service.analyze_bulk(_make_request(), _future_deadline())
+        await _drain(service)
 
         sent = {call["name"]: call["value"] for call in evaluator.calls}
         assert sent["faithfulness"] == pytest.approx(0.9)
@@ -1012,6 +1064,7 @@ class TestAnalyzeJudgeScores:
         )
 
         await service.analyze_bulk(_make_request(), _future_deadline())
+        await _drain(service)
 
         assert evaluator.calls == []
 
@@ -1028,6 +1081,7 @@ class TestAnalyzeJudgeScores:
 
         async with call_scope(TENANT_ID, Operation.ANALYZE, uuid4()):
             await service.analyze_bulk(_make_request(), _future_deadline())
+        await _drain(service)
 
         assert evaluator.calls == []
 
@@ -1155,6 +1209,7 @@ class TestAnalyzeAnonymizationOrdering:
             _make_request(prompt=f"What did {sensitive_token} say about clinics?"),
             _future_deadline(),
         )
+        await _drain(service)
 
         judge_system = fake_llm.calls[1]["system_message"]
         assert sensitive_token not in judge_system

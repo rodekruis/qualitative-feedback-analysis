@@ -201,7 +201,7 @@ def test_analysis_result_carries_optional_hierarchical_fields() -> None:
     default = AnalysisResultModel(result="text")
     assert default.confidence is None
     assert default.coding_trends is None
-    assert default.components is None
+    assert default.uncertainty_explanation is None
 
 
 class TestJudgeComponents:
@@ -375,16 +375,7 @@ class TestAnalysisRequestMode:
 
 
 class TestAnalysisResultModelExtended:
-    def test_quality_score_can_be_none(self):
-        """``quality_score=None`` represents judge unavailability."""
-        m = AnalysisResultModel(
-            result="ok", quality_score=None, uncertainty_explanation="why"
-        )
-        assert m.quality_score is None
-
-    def test_quality_score_float_accepted(self):
-        """Floats in ``[0, 1]`` are accepted."""
-        m = AnalysisResultModel(
-            result="ok", quality_score=0.42, uncertainty_explanation="why"
-        )
-        assert m.quality_score == 0.42
+    def test_has_no_judge_score_fields(self):
+        """The single_pass judge reports to Langfuse only (#520)."""
+        assert "quality_score" not in AnalysisResultModel.model_fields
+        assert "components" not in AnalysisResultModel.model_fields

@@ -18,9 +18,6 @@ content cannot break out of the envelope.
 
 The second (judge) LLM call uses :data:`ANALYZE_JUDGE_PROMPT` filled in
 by :func:`build_analyze_judge_system_message`.
-
-:data:`JUDGE_UNAVAILABLE_EXPLANATION` is the substitute uncertainty text
-when the judge LLM call fails.
 """
 
 from xml.sax.saxutils import escape as _xml_escape
@@ -132,10 +129,6 @@ SOURCE_COMPARISON_PROMPT: str = (
     "naming a source for the conclusion itself.\n"
     "- A point that both sources support is stronger. But the sources are not "
     "fully independent: the same people or events can appear in both."
-)
-
-JUDGE_UNAVAILABLE_EXPLANATION: str = (
-    "Judge unavailable; the quality score could not be computed for this analysis."
 )
 
 JUDGE_USER_MESSAGE: str = "."
