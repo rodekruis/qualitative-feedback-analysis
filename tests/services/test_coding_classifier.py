@@ -135,4 +135,5 @@ def test_judge_response_explanation_field_documents_the_limit():
     prompt that's the actual enforcement mechanism.
     """
     field = JudgeResponse.model_fields["explanation"]
+    assert field.description is not None
     assert "two sentences" in field.description
