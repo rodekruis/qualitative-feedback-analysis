@@ -270,7 +270,7 @@ def test_every_configured_language_has_ner_and_lacks_parser(
     ``parser``.
     """
     for pairing in LANGUAGES_AND_ANONYMIZATION_MODEL_PAIRINGS:
-        nlp = anonymizer._analyzer.nlp_engine.get_nlp(  # type: ignore[ty:unresolved-attribute]
+        nlp = anonymizer._analyzer.nlp_engine.get_nlp(  # type: ignore[ty:missing-attribute]
             pairing["lang_code"]
         )
         assert "ner" in nlp.pipe_names

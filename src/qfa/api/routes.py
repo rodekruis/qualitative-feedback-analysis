@@ -191,11 +191,8 @@ async def analyze_bulk(
     envelope together with the feedback records, and the model is
     instructed to treat record text as data, not instructions.
 
-    A second LLM call (AI-as-judge) scores the analysis and produces a
-    natural-language ``uncertainty_explanation`` the analyst can use to
-    spot unsupported claims.  If the judge call fails, the response still
-    returns 200 with ``quality_score=null`` and a constant unavailable
-    message in ``uncertainty_explanation``.
+    For ``single_pass``, the AI-as-judge call runs after the response is
+    sent and reports its scores to Langfuse only (#520).
 
     **Modes**:
 
@@ -230,10 +227,10 @@ async def analyze_bulk(
     Returns
     -------
     AnalyzeResponse
-        The analysis result with quality score, uncertainty explanation,
-        analyzed-record count, and request ID. ``coding_trends`` uses only
-        feedback records; ``confidence`` is populated only for
-        ``hierarchical`` mode.
+        The analysis result with analyzed-record count and request ID.
+        ``coding_trends`` uses only feedback records; ``confidence`` and
+        ``uncertainty_explanation`` are populated only for ``hierarchical``
+        mode.
     """
     deadline = datetime.now(UTC) + timedelta(seconds=1200)
 
@@ -243,10 +240,6 @@ async def analyze_bulk(
         # result rather than failing the request.
         return ApiAnalyzeBulkResponse(
             analysis="All records were empty: no analysis was performed.",
-            quality_score=None,
-            faithfulness=None,
-            coverage=None,
-            clarity=None,
             uncertainty_explanation=_NO_CONTENT_EXPLANATION,
             feedback_record_count=0,
             request_id=request.state.request_id,
@@ -283,13 +276,8 @@ async def analyze_bulk(
             ],
         )
 
-    components = result.components
     return ApiAnalyzeBulkResponse(
         analysis=result.result,
-        quality_score=result.quality_score,
-        faithfulness=None if components is None else components.faithfulness,
-        coverage=None if components is None else components.coverage,
-        clarity=None if components is None else components.clarity,
         uncertainty_explanation=result.uncertainty_explanation,
         feedback_record_count=len(records),
         request_id=request.state.request_id,
@@ -319,8 +307,9 @@ async def summarize_bulk(
     summarization (a blank EspoCRM description must not fail the whole batch —
     issue #138). If *every* record is empty the response is a 200 empty
     aggregate (blank ``title``, a fallback ``summary`` explaining that no
-    analysis was performed, ``quality_score=null``). Oversized batches return
-    413 ``payload_too_large``.
+    analysis was performed). Oversized batches return 413
+    ``payload_too_large``. The judge call runs after the response is sent and
+    reports its scores to Langfuse only (#520).
 
     Parameters
     ----------
@@ -348,10 +337,6 @@ async def summarize_bulk(
         return ApiSummarizeBulkResponse(
             title="",
             summary="All records were empty: no analysis was performed.",
-            quality_score=None,
-            faithfulness=None,
-            coverage=None,
-            clarity=None,
             request_id=request.state.request_id,
         )
 
@@ -367,14 +352,9 @@ async def summarize_bulk(
 
     result = await summarize_service.summarize_bulk(domain_request, deadline)
 
-    components = result.components
     return ApiSummarizeBulkResponse(
         title=result.title,
         summary=result.summary,
-        quality_score=result.quality_score,
-        faithfulness=None if components is None else components.faithfulness,
-        coverage=None if components is None else components.coverage,
-        clarity=None if components is None else components.clarity,
         request_id=request.state.request_id,
     )
 

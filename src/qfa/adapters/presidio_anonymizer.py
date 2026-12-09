@@ -211,7 +211,7 @@ class PresidioAnonymizer(AnonymizationPort):
         for pairing in LANGUAGES_AND_ANONYMIZATION_MODEL_PAIRINGS:
             # NlpEngine is the abstract base; get_nlp is SpacyNlpEngine-specific,
             # but that's the only engine this adapter configures.
-            nlp = self._analyzer.nlp_engine.get_nlp(  # type: ignore[ty:unresolved-attribute]
+            nlp = self._analyzer.nlp_engine.get_nlp(  # type: ignore[ty:missing-attribute]
                 pairing["lang_code"]
             )
             if "parser" in nlp.pipe_names:

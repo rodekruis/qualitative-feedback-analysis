@@ -163,6 +163,8 @@ It is a **plain concrete class** — not a Protocol, not a base class, and not d
 
 The executor is built over the **primary** LLM connection. Judge calls that must run on the second connection pass it per call (`bounded_complete(..., llm=self._judge_llm)`); omitting the argument uses the primary.
 
+A second shared collaborator, {py:class}`~qfa.services.background_judge.BackgroundJudgeRunner`, runs the `analyze_bulk` and `summarize_bulk` judges after the response. The composition root builds one, injects it into `AnalyzeService` and `SummarizeService`, and the lifespan drains it on shutdown ([ADR-027](../adr/027-judge-after-response-for-bulk-insights.md)).
+
 Tests construct the real executor over the existing `FakeLLMPort` / `FakeAnonymizer` doubles (`tests/services/test_llm_call_executor.py`) — there is no fake executor to keep in sync.
 
 ## Composition root

@@ -51,6 +51,7 @@ from qfa.domain.ports import (
 )
 from qfa.domain.usage_models import LLMCallRecord, Operation
 from qfa.services.analyze import AnalyzeService
+from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.call_context import call_scope
 from qfa.services.coding import CodingService
 from qfa.services.coding_classifier import CodingResponse
@@ -169,9 +170,7 @@ class RoutingLLM(LLMPort):
                 )
             )
         if response_model is AggregateSummaryResultModel:
-            return AggregateSummaryResultModel(
-                title="Title", summary="- Point", quality_score=0.0
-            )
+            return AggregateSummaryResultModel(title="Title", summary="- Point")
         return self.text_payload
 
 
@@ -322,6 +321,7 @@ def _build_summarize(
         llm=primary,
         judge_llm=judge,
         anonymizer=anonymizer,
+        background_judges=BackgroundJudgeRunner(),
         executor=LLMCallExecutor(
             llm=primary,
             anonymizer=anonymizer,
@@ -341,6 +341,7 @@ def _build_analyze(
     *real* ``LLMCallExecutor`` (ADR-017 decision 3) so the judge client
     that reaches ``bounded_complete`` is the production one.
     """
+    kwargs.setdefault("background_judges", BackgroundJudgeRunner())
     anonymizer = NoopAnonymizer()
     settings = OrchestratorSettings()
     executor = LLMCallExecutor(
@@ -359,6 +360,12 @@ def _build_analyze(
         max_total_tokens=MAX_TOKENS,
         **kwargs,
     )
+
+
+async def _drain(service: AnalyzeService | SummarizeService) -> None:
+    """Let the background judge of the last bulk call finish (#520)."""
+    assert service._background_judges is not None
+    await service._background_judges.drain()
 
 
 class TestDefaultsToThePrimaryClient:
@@ -411,6 +418,7 @@ class TestDefaultsToThePrimaryClient:
             ),
             _deadline(),
         )
+        await _drain(analyze)
 
         assert primary.response_models == [str, str]
 
@@ -452,16 +460,12 @@ class TestJudgeCallsRouteToTheJudgeClient:
 
     @pytest.mark.asyncio
     async def test_analyze_judge_call(self) -> None:
-        """``analyze_bulk`` splits: analysis on the primary, judge on the judge client.
-
-        Asserted through ``quality_score``, not just the call log, so the test
-        also pins that the orchestrator keeps the judge *client's* verdict.
-        """
+        """``analyze_bulk`` splits: analysis on the primary, judge on the judge client."""
         primary = RoutingLLM("primary")
         judge = RoutingLLM("judge", text_payload=ANALYZE_JUDGE_PARSEABLE_TEXT)
         analyze = _build_analyze(primary, judge)
 
-        result = await analyze.analyze_bulk(
+        await analyze.analyze_bulk(
             AnalysisRequestModel(
                 feedback_records=(_feedback_record(),),
                 prompt="Summarize feedback.",
@@ -469,10 +473,10 @@ class TestJudgeCallsRouteToTheJudgeClient:
             ),
             _deadline(),
         )
+        await _drain(analyze)
 
         assert primary.response_models == [str]
         assert judge.response_models == [str]
-        assert result.quality_score == 0.8
 
     @pytest.mark.asyncio
     async def test_aggregate_summary_judge_call(self) -> None:
@@ -486,16 +490,16 @@ class TestJudgeCallsRouteToTheJudgeClient:
         judge = RoutingLLM("judge")
         service = _build_summarize(primary, judge)
 
-        result = await service.summarize_bulk(
+        await service.summarize_bulk(
             SummaryRequestModel(
                 feedback_records=(_feedback_record(),), tenant_id=TENANT_ID
             ),
             _deadline(),
         )
+        await _drain(service)
 
         assert primary.response_models == [AggregateSummaryResultModel]
         assert judge.response_models == [str]
-        assert result.quality_score == 0.75
 
     @pytest.mark.asyncio
     async def test_single_summary_judge_call(self) -> None:
@@ -683,6 +687,7 @@ class TestCostAccountingAcrossBothClients:
             ),
             _deadline(),
         )
+        await _drain(service)
 
         assert len(primary.calls) == 1
         assert len(judge.calls) == 1
@@ -717,6 +722,9 @@ class TestCostAccountingAcrossBothClients:
                 ),
                 _deadline(),
             )
+        # The judge task copied the call scope when it was scheduled, so its
+        # usage row is still stamped with this request's call_id.
+        await _drain(analyze)
 
         assert [record.model for record in repo.records] == [
             "primary-model",

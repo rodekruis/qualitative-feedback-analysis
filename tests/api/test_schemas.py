@@ -5,7 +5,7 @@ import inspect
 import unicodedata
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from qfa.api.schemas import (
     ApiAnalyzeBulkResponse,
@@ -17,7 +17,6 @@ from qfa.api.schemas import (
     ApiSummarizeBulkResponse,
     ApiSummarizeCommunityMeetingResponse,
     _assign_codes_request_examples,
-    _format_quality,
     sanitize_output_language,
 )
 
@@ -451,35 +450,9 @@ def test_summarize_bulk_pretty_output_is_summary_text_only():
     response = ApiSummarizeBulkResponse(
         title="Any Title",
         summary=summary,
-        quality_score=0.94,
         request_id="req-1",
     )
     assert response.pretty_output == summary
-
-
-def test_summarize_bulk_quality_text_renders_dots_and_percent():
-    """quality_text formats quality_score as dot-chars and a percentage."""
-    response = ApiSummarizeBulkResponse(
-        title="T", summary="S", quality_score=0.94, request_id="req-1"
-    )
-    assert response.quality_text == "●●●●● 94%"
-
-    response_85 = ApiSummarizeBulkResponse(
-        title="T", summary="S", quality_score=0.85, request_id="req-1"
-    )
-    assert response_85.quality_text == "●●●●○ 85%"
-
-
-def test_summarize_bulk_quality_text_empty_batch_is_none():
-    """quality_score=None (all-empty batch) renders quality_text=None.
-
-    An empty batch means no judge call was made; returning 0 would signal
-    poor quality rather than "nothing to judge".
-    """
-    response = ApiSummarizeBulkResponse(
-        title="", summary="", quality_score=None, request_id="req-1"
-    )
-    assert response.quality_text is None
 
 
 def test_analyze_bulk_pretty_output_is_analysis_text_only():
@@ -491,8 +464,6 @@ def test_analyze_bulk_pretty_output_is_analysis_text_only():
     analysis = "Some analysis text."
     response = ApiAnalyzeBulkResponse(
         analysis=analysis,
-        quality_score=1.0,
-        uncertainty_explanation="Looks good.",
         feedback_record_count=10,
         request_id="req-1",
     )
@@ -500,52 +471,6 @@ def test_analyze_bulk_pretty_output_is_analysis_text_only():
     assert response.pretty_output == analysis
     for forbidden in ("QUALITY", "TITLE", "SUMMARY", "----"):
         assert forbidden not in response.pretty_output
-
-
-def test_analyze_bulk_quality_text_renders_dots_and_percent():
-    """quality_text returns the dots-and-percentage string for a valid score.
-
-    Spot-checks two buckets to confirm the helper and the computed field
-    agree on formatting.
-    """
-    assert (
-        ApiAnalyzeBulkResponse(
-            analysis="a",
-            quality_score=1.0,
-            uncertainty_explanation="ok",
-            feedback_record_count=1,
-            request_id="r",
-        ).quality_text
-        == "●●●●● 100%"
-    )
-    assert (
-        ApiAnalyzeBulkResponse(
-            analysis="a",
-            quality_score=0.85,
-            uncertainty_explanation="ok",
-            feedback_record_count=1,
-            request_id="r",
-        ).quality_text
-        == "●●●●○ 85%"
-    )
-    # Consistency: the computed field and the helper must agree.
-    assert _format_quality(0.85) == "●●●●○ 85%"
-
-
-def test_analyze_bulk_quality_text_is_none_when_judge_failed():
-    """quality_text is None when quality_score is None (judge call failed).
-
-    Rendering a score string would look like 'terrible quality' rather than
-    'not measured'; None is the correct signal for EspoCRM to handle gracefully.
-    """
-    response = ApiAnalyzeBulkResponse(
-        analysis="a",
-        quality_score=None,
-        uncertainty_explanation="Judge unavailable.",
-        feedback_record_count=1,
-        request_id="r",
-    )
-    assert response.quality_text is None
 
 
 def test_analyze_bulk_title_defaults_to_analysis():
@@ -556,8 +481,6 @@ def test_analyze_bulk_title_defaults_to_analysis():
     """
     response = ApiAnalyzeBulkResponse(
         analysis="text",
-        quality_score=0.9,
-        uncertainty_explanation="ok",
         feedback_record_count=5,
         request_id="r",
     )
@@ -565,11 +488,18 @@ def test_analyze_bulk_title_defaults_to_analysis():
     assert "title" in response.model_dump()
 
 
-def test_analyze_bulk_response_schema_includes_component_fields():
-    """OpenAPI schema exposes faithfulness, coverage and clarity."""
-    properties = ApiAnalyzeBulkResponse.model_json_schema()["properties"]
-    for name in ("faithfulness", "coverage", "clarity"):
-        assert name in properties
+@pytest.mark.parametrize("model", [ApiAnalyzeBulkResponse, ApiSummarizeBulkResponse])
+def test_bulk_responses_have_no_judge_fields(model: type[BaseModel]) -> None:
+    """The bulk judges run after the response, so no judge score is returned (#520)."""
+    properties = model.model_json_schema(mode="serialization")["properties"]
+    for name in (
+        "quality_score",
+        "quality_text",
+        "faithfulness",
+        "coverage",
+        "clarity",
+    ):
+        assert name not in properties
 
 
 def test_summarize_community_meeting_response_schema_includes_component_fields():

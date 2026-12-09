@@ -210,17 +210,12 @@ message is a constant `"."` placeholder. Both the source-text envelope and
 the analyst question fed to the judge are anonymised first, so no raw PII
 reaches the judge LLM.
 
-The judge call is tracked as a separate row in `llm_calls` (same `call_id`
-as the analysis call, same `operation=analyze`). Analysts see the result as
-`faithfulness`, `coverage`, `clarity`, `quality_score` (0–1) and
-`uncertainty_explanation` in the API response. Hierarchical mode still
-returns the three components as `null`.
-
-If the judge call fails for any reason
-(`LLMError`, `LLMTimeoutError`, `LLMRateLimitError`, `ValidationError`,
-`AnalysisError`), the service logs a warning and returns the analysis
-with all four score fields `null` and a constant unavailable explanation.
-**The analysis itself is always returned** — judge failure is not an error.
+The judge call runs after the response, in a background task
+([ADR-027](../adr/027-judge-after-response-for-bulk-insights.md)). It is
+tracked as a separate row in `llm_calls` (same `call_id` as the analysis
+call, same `operation=analyze`). Its `faithfulness`, `coverage`, `clarity`
+and `quality_score` (0–1) go to the request's Langfuse trace only, not to
+the API response. A judge failure is logged and never changes the response.
 
 ## Selective de-anonymisation (PERSON retention)
 
@@ -259,6 +254,7 @@ sequenceDiagram
     participant anon as AnonymizationPort
     participant llm as LLMPort
     participant judge as LLMPort (judge)
+    participant lf as EvaluationPort (Langfuse)
 
     route->>orch: analyze_bulk(request, deadline)
     orch->>orch: build_analyze_user_message(prompt, records)
@@ -270,10 +266,13 @@ sequenceDiagram
     orch->>anon: deanonymize(analysis_text, filtered_mapping)
     anon-->>orch: partially-deanonymised_text
     orch->>orch: build_analyze_judge_system_message(anonymised_msg, anonymised_prompt, analysis_text)
+    orch->>orch: background_judges.schedule(judge task)
+    orch-->>route: AnalysisResultModel(result, coding_trends)
+    Note over orch,judge: after the response
     orch->>judge: complete(judge_system_msg, ".", response_model=str)
     judge-->>orch: four-line free text
-    orch->>orch: parse_judge_components + explanation
-    orch-->>route: AnalysisResultModel(result, quality_score, components, uncertainty_explanation)
+    orch->>orch: parse_judge_components
+    orch->>lf: record_score x4 (trace = call_id)
 ```
 
 The judge participant is a *separate* `LLMPort` only when `JUDGE_LLM_MODEL` is
