@@ -32,7 +32,7 @@ def test_mirrored_artifact_matches_official_bge_m3() -> None:
     means the mirrored artifact drifted from the reference and must not ship.
     """
     pytest.importorskip("FlagEmbedding")
-    from FlagEmbedding import (  # ty: ignore[unresolved-import]
+    from FlagEmbedding import (  # ty: ignore[import-not-found]
         BGEM3FlagModel,
     )
 
