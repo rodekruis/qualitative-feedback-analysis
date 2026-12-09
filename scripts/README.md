@@ -216,8 +216,8 @@ uv run python scripts/stress_analyze.py --limit 50 --seed 42
 
 Fires one request with 50 records and prints a summary. The raw
 response lands in `.corpus_work/stress_<UTC-ts>.jsonl` — open it with
-`jq` or load it from a notebook to inspect `analysis`, `quality_score`,
-`confidence`, and `coding_trends`.
+`jq` or load it from a notebook to inspect `analysis`, `confidence`, and
+`coding_trends`. The judge scores are on the request's Langfuse trace.
 
 ### Stress test (parallel requests)
 

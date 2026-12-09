@@ -226,7 +226,6 @@ async def test_hierarchical_covers_all_records_and_returns_confidence():
     deadline = datetime.now(UTC) + timedelta(seconds=120)
     result = await service.analyze_hierarchical(request, deadline, anonymize=True)
     assert result.confidence == pytest.approx(0.8)
-    assert result.components is None
     assert result.result  # non-empty synthesis
 
 

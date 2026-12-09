@@ -473,9 +473,7 @@ class TestSummarizeBulkSuccess:
                 assert ctx is not None
                 captured["call_id"] = ctx.call_id
                 captured["operation"] = ctx.operation
-                return AggregateSummaryResultModel(
-                    title="ok", summary="ok", quality_score=0.9
-                )
+                return AggregateSummaryResultModel(title="ok", summary="ok")
 
         test_app.state.summarize_service = CapturingService()
         async with _make_client(test_app) as c:
@@ -850,10 +848,7 @@ class TestEmptyFeedbackContent:
         body = resp.json()
         assert body["feedback_record_count"] == 0
         assert body["analysis"] == "All records were empty: no analysis was performed."
-        assert body["quality_score"] is None
-        assert body["faithfulness"] is None
-        assert body["coverage"] is None
-        assert body["clarity"] is None
+        assert "quality_score" not in body
 
     @pytest.mark.asyncio
     async def test_summarize_bulk_drops_empty_records_and_processes_rest(
@@ -895,11 +890,7 @@ class TestEmptyFeedbackContent:
         body = resp.json()
         assert body["title"] == ""
         assert body["summary"] == "All records were empty: no analysis was performed."
-        assert body["quality_score"] is None
-        assert body["quality_text"] is None
-        assert body["faithfulness"] is None
-        assert body["coverage"] is None
-        assert body["clarity"] is None
+        assert "quality_score" not in body
 
     @pytest.mark.asyncio
     async def test_summarize_empty_content_returns_empty_result(self, client):

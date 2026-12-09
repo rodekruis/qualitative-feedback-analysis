@@ -96,25 +96,6 @@ def sanitize_output_language(value: str | None) -> str | None:
     return cleaned or None
 
 
-def _quality_dots(score: float) -> str:
-    if score >= 0.9:
-        return "●●●●●"
-    if 0.7 <= score < 0.9:
-        return "●●●●○"
-    if 0.5 <= score < 0.7:
-        return "●●●○○"
-    if 0.3 <= score < 0.5:
-        return "●●○○○"
-    if 0.1 <= score < 0.3:
-        return "●○○○○"
-    return "○○○○○"
-
-
-def _format_quality(score: float) -> str:
-    """Render a quality score as dots and percentage, e.g. ``'●●●●● 100%'``."""
-    return f"{_quality_dots(score)} {round(score * 100)}%"
-
-
 def _assign_codes_request_examples() -> list[dict[str, Any]]:
     """Build Swagger ``examples`` from the bundled coding framework + COVID-19 codebook quotes.
 
@@ -613,40 +594,12 @@ class ApiAnalyzeBulkResponse(ApiBulkInferenceResponseBase):
             " future LLM-generated title can be passed in without a schema break."
         ),
     )
-    quality_score: float | None = Field(
-        description="Judge model score in [0,1]; ``null`` when the judge call failed.",
-    )
-    faithfulness: float | None = Field(
+    uncertainty_explanation: str | None = Field(
         default=None,
-        ge=0.0,
-        le=1.0,
         description=(
-            "Judge faithfulness in [0,1]; ``null`` when the judge call "
-            "failed, and for ``mode=hierarchical``."
-        ),
-    )
-    coverage: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Judge coverage in [0,1]; ``null`` when the judge call "
-            "failed, and for ``mode=hierarchical``."
-        ),
-    )
-    clarity: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Judge clarity in [0,1]; ``null`` when the judge call "
-            "failed, and for ``mode=hierarchical``."
-        ),
-    )
-    uncertainty_explanation: str = Field(
-        description=(
-            "Natural-language explanation from the judge call. A constant"
-            " unavailable message is returned when the judge call failed."
+            "For ``mode=hierarchical``, an explanation built from the per-chunk"
+            " judge scores; ``null`` for ``single_pass``, whose judge runs after"
+            " the response and reports to Langfuse only."
         ),
     )
     feedback_record_count: int = Field(
@@ -688,24 +641,6 @@ class ApiAnalyzeBulkResponse(ApiBulkInferenceResponseBase):
         """
         return self.analysis
 
-    @computed_field(
-        description=(
-            "Quality score as dots and percentage, e.g. ``'●●●●● 100%'``;"
-            " ``null`` when the judge call failed."
-        ),
-    )
-    @property
-    def quality_text(self) -> str | None:
-        """Quality score rendered as dots and percentage, e.g. ``'●●●●● 100%'``.
-
-        ``None`` when ``quality_score`` is ``None`` — the judge call failed;
-        rendering a score would mislead rather than inform. Use ``quality_score``
-        for threshold comparisons in EspoCRM.
-        """
-        if self.quality_score is None:
-            return None
-        return _format_quality(self.quality_score)
-
 
 # summarize-bulk
 
@@ -721,39 +656,6 @@ class ApiSummarizeBulkResponse(ApiBulkInferenceResponseBase):
     summary: str = Field(
         description="Generated markdown summary ordered by theme frequency."
     )
-    quality_score: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description="Judge score for summary quality in the range 0.0-1.0; ``null`` when the batch was empty (no judge call was made).",
-    )
-    faithfulness: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Judge faithfulness in [0,1]; ``null`` when the judge call "
-            "failed or the batch was empty."
-        ),
-    )
-    coverage: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Judge coverage in [0,1]; ``null`` when the judge call "
-            "failed or the batch was empty."
-        ),
-    )
-    clarity: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Judge clarity in [0,1]; ``null`` when the judge call "
-            "failed or the batch was empty."
-        ),
-    )
     request_id: str = Field(description="Unique identifier for this request.")
 
     @override
@@ -762,23 +664,6 @@ class ApiSummarizeBulkResponse(ApiBulkInferenceResponseBase):
     def pretty_output(self) -> str:
         """Summary text verbatim. Kept for EspoCRM's modelResponse mapping."""
         return self.summary
-
-    @computed_field(
-        description=(
-            "Quality score as dots and percentage, e.g. ``'●●●●● 100%'``; ``null`` when ``quality_score`` is ``null``."
-        ),
-    )
-    @property
-    def quality_text(self) -> str | None:
-        """Quality score rendered as dots and percentage, e.g. ``'●●●●● 100%'``.
-
-        ``None`` when ``quality_score`` is ``None`` — the batch was empty so
-        no judge call was made; rendering a score would mislead. Use
-        ``quality_score`` for threshold comparisons in EspoCRM.
-        """
-        if self.quality_score is None:
-            return None
-        return _format_quality(self.quality_score)
 
 
 ##### Per-feedback-record requests #####

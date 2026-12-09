@@ -1,6 +1,6 @@
 """Tests for POST /v1/analyze-bulk — mode field validation and new response fields.
 
-These tests are focused on the spec-117 additions (mode, quality_score,
+These tests are focused on the spec-117 additions (mode,
 uncertainty_explanation).  Pre-existing per-endpoint contract tests
 (request_id, feedback_record_count, error handling) live in
 test_routes.py::TestAnalyzeSuccess.
@@ -91,12 +91,8 @@ class TestModeField:
 
 class TestResponseShape:
     @pytest.mark.asyncio
-    async def test_quality_score_present_in_response(self, client):
-        """``quality_score`` is present in the response on the happy path.
-
-        May be ``null`` when the judge fails, but on the happy path the
-        fake service returns a non-null score.
-        """
+    async def test_single_pass_response_has_no_judge_fields(self, client):
+        """The single_pass judge runs after the response (#520): no score fields."""
         resp = await client.post(
             "/v1/analyze-bulk",
             json=_valid_body(),
@@ -104,46 +100,25 @@ class TestResponseShape:
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert "quality_score" in data
-        assert data["quality_score"] == 0.85
-        assert data["faithfulness"] == 0.9
-        assert data["coverage"] == 0.8
-        assert data["clarity"] == 0.7
+        for name in (
+            "quality_score",
+            "quality_text",
+            "faithfulness",
+            "coverage",
+            "clarity",
+        ):
+            assert name not in data
+        assert data["uncertainty_explanation"] is None
 
     @pytest.mark.asyncio
-    async def test_component_fields_present_in_response(self, client):
-        """``faithfulness``, ``coverage`` and ``clarity`` are on the happy-path body.
-
-        ``quality_score`` is the weighted composite of the three, computed
-        in Python, so the components must be present for eval to read them.
-        """
-        resp = await client.post(
-            "/v1/analyze-bulk",
-            json=_valid_body(),
-            headers=_auth_header(),
-        )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["faithfulness"] == 0.9
-        assert data["coverage"] == 0.8
-        assert data["clarity"] == 0.7
-        assert data["quality_score"] == pytest.approx(0.85)
-
-    @pytest.mark.asyncio
-    async def test_hierarchical_component_fields_are_null(self, test_app):
-        """Hierarchical responses carry the three components as ``null``.
-
-        Per-chunk aggregation is a follow-up; until then the route must
-        not invent component values from the coverage-weighted confidence.
-        """
+    async def test_hierarchical_keeps_confidence_and_explanation(self, test_app):
+        """The hierarchical leaf judges still run in the request."""
         import httpx
 
         test_app.state.analyze_service = FakeService(
             analyze_result=AnalysisResultModel(
                 result="Some analysis.",
-                quality_score=None,
                 confidence=0.8,
-                components=None,
                 uncertainty_explanation="leaf scores aggregated",
             )
         )
@@ -161,64 +136,7 @@ class TestResponseShape:
         assert resp.status_code == 200
         data = resp.json()
         assert data["confidence"] == pytest.approx(0.8)
-        assert data["faithfulness"] is None
-        assert data["coverage"] is None
-        assert data["clarity"] is None
-
-    @pytest.mark.asyncio
-    async def test_uncertainty_explanation_present_in_response(self, client):
-        """``uncertainty_explanation`` is present in the response on the happy path.
-
-        Lets the analyst understand the judge's reasoning for the quality score.
-        """
-        resp = await client.post(
-            "/v1/analyze-bulk",
-            json=_valid_body(),
-            headers=_auth_header(),
-        )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "uncertainty_explanation" in data
-        assert isinstance(data["uncertainty_explanation"], str)
-        assert len(data["uncertainty_explanation"]) > 0
-
-    @pytest.mark.asyncio
-    async def test_quality_score_is_null_when_judge_fails(self, test_app):
-        """``quality_score`` is ``null`` when the analyze service signals judge failure.
-
-        Simulates the judge-failure path by injecting an ``AnalysisResultModel``
-        with ``quality_score=None`` directly via a custom fake service.
-        The route must pass that ``None`` through to the client unchanged.
-        """
-        import httpx
-
-        from qfa.services.prompts import JUDGE_UNAVAILABLE_EXPLANATION
-
-        test_app.state.analyze_service = FakeService(
-            analyze_result=AnalysisResultModel(
-                result="Some analysis.",
-                quality_score=None,
-                uncertainty_explanation=JUDGE_UNAVAILABLE_EXPLANATION,
-            )
-        )
-
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=test_app),
-            base_url="http://test",
-        ) as c:
-            resp = await c.post(
-                "/v1/analyze-bulk",
-                json=_valid_body(),
-                headers=_auth_header(),
-            )
-
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["quality_score"] is None
-        assert data["faithfulness"] is None
-        assert data["coverage"] is None
-        assert data["clarity"] is None
-        assert data["uncertainty_explanation"] == JUDGE_UNAVAILABLE_EXPLANATION
+        assert data["uncertainty_explanation"] == "leaf scores aggregated"
 
 
 class TestMixedRecordInputs:

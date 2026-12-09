@@ -30,6 +30,12 @@ async def _fetch_rows(e2e_engine):
     return rows
 
 
+async def _drain_judges(e2e_app) -> None:
+    """Wait for the analyze/summarize-bulk judges, which run after the response (#520)."""
+    app, _fake = e2e_app
+    await app.state.background_judges.drain()
+
+
 def _ok(text: str = "ok", cost: float = 0.0001) -> LLMResponse:
     return LLMResponse(
         structured=text,
@@ -42,14 +48,15 @@ def _ok(text: str = "ok", cost: float = 0.0001) -> LLMResponse:
 
 class TestAnalyzeRecordsRow:
     async def test_post_analyze_records_one_ok_row_with_operation_analyze(
-        self, e2e_client, e2e_fake_llm, e2e_engine
+        self, e2e_app, e2e_client, e2e_fake_llm, e2e_engine
     ):
         """A successful /v1/analyze-bulk persists two ``ok`` rows.
 
         AnalyzeService.analyze_bulk makes two LLM calls, both
         response_model=str: one for the main analysis, one for the judge
         (free text — some judge deployments reject any response schema
-        outright, see AnalyzeJudgeResult's docstring). Both are tracked
+        outright, see AnalyzeJudgeResult's docstring). The judge runs after
+        the response, so the test drains it first. Both are tracked
         individually by the TrackingLLMAdapter, so we expect two rows with
         operation=analyze and status=ok.
         """
@@ -74,12 +81,9 @@ class TestAnalyzeRecordsRow:
             headers={"Authorization": f"Bearer {E2E_API_KEY}"},
         )
         assert resp.status_code == 200
-        data = resp.json()
-        assert data["faithfulness"] == pytest.approx(0.8)
-        assert data["coverage"] == pytest.approx(0.8)
-        assert data["clarity"] == pytest.approx(0.8)
-        assert data["quality_score"] == pytest.approx(0.8)
+        assert "quality_score" not in resp.json()
 
+        await _drain_judges(e2e_app)
         rows = await _fetch_rows(e2e_engine)
         assert len(rows) == 2
         for row in rows:
@@ -99,7 +103,7 @@ class TestRequestIdEqualsCallId:
     """
 
     async def test_header_request_id_matches_persisted_call_id(
-        self, e2e_client, e2e_fake_llm, e2e_engine
+        self, e2e_app, e2e_client, e2e_fake_llm, e2e_engine
     ):
         """The UUID in X-Request-ID equals the call_id column of the inserted row.
 
@@ -134,6 +138,7 @@ class TestRequestIdEqualsCallId:
         body_request_id = UUID(resp.json()["request_id"])
         assert header_uuid == body_request_id
 
+        await _drain_judges(e2e_app)
         rows = await _fetch_rows(e2e_engine)
         # Both the analyse call and the judge call are tracked; both share
         # the same call_id (the request UUID).
@@ -141,7 +146,7 @@ class TestRequestIdEqualsCallId:
         assert all(r.call_id == header_uuid for r in rows)
 
     async def test_fanned_out_llm_calls_share_one_call_id_equal_to_request_id(
-        self, e2e_client, e2e_fake_llm, e2e_engine
+        self, e2e_app, e2e_client, e2e_fake_llm, e2e_engine
     ):
         """Two LLM calls under one request share the request's UUID.
 
@@ -155,9 +160,7 @@ class TestRequestIdEqualsCallId:
         # summary itself, then a judge call that scores the summary as
         # FAITHFULNESS:/COVERAGE:/CLARITY:/UNCERTAINTY_EXPLANATION: free
         # text. Queue both.
-        e2e_fake_llm.queue_response(
-            _ok(text='{"title": "t", "summary": "s", "quality_score": 0.5}')
-        )
+        e2e_fake_llm.queue_response(_ok(text='{"title": "t", "summary": "s"}'))
         e2e_fake_llm.queue_response(
             _ok(
                 text=(
@@ -191,6 +194,7 @@ class TestRequestIdEqualsCallId:
         body_request_id = UUID(resp.json()["request_id"])
         assert header_uuid == body_request_id
 
+        await _drain_judges(e2e_app)
         rows = await _fetch_rows(e2e_engine)
         assert len(rows) >= 2, "expected >=2 LLM calls for summarize-bulk"
         assert {r.call_id for r in rows} == {header_uuid}

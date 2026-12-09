@@ -837,12 +837,13 @@ def _make_lifespan(llm_factory: LLMFactory):
            prices needed for ``completion_cost()``.
         6. Publish each service (``sensitivity_service``, ``coding_service``,
            ``analyze_service``, ``summarize_service``) plus ``api_keys``,
-           ``settings``, ``usage_repo``, and ``prompt_versions`` (the
+           ``settings``, ``usage_repo``, ``prompt_versions`` (the
            Langfuse prompt-sync result ``build_services`` already computed,
-           #398) on ``app.state`` for routes/middleware to read.
+           #398) and ``background_judges`` on ``app.state`` for
+           routes/middleware (and tests that drain the judges) to read.
 
-        On shutdown the DB engine's connection pool is the only resource
-        this lifespan explicitly tears down. The process-lifetime
+        On shutdown the lifespan first drains the background judge runner
+        (up to 30s, #520), then disposes of the DB engine's connection pool. The process-lifetime
         ``PresidioAnonymizer``'s ``ThreadPoolExecutor`` (see
         ``qfa.api.composition.build_services``) needs no teardown here
         either: ``concurrent.futures`` registers an ``atexit`` hook that
@@ -928,9 +929,12 @@ def _make_lifespan(llm_factory: LLMFactory):
         # Read once from the graph build_services already did (#398) — never
         # a second Langfuse push — and republished as-is for GET /v1/health.
         app.state.prompt_versions = services.prompt_versions
+        app.state.background_judges = services.background_judges
 
         yield
 
+        # Before the engine goes: a running judge still writes its usage row.
+        await services.background_judges.drain()
         await engine.dispose()
 
     return lifespan

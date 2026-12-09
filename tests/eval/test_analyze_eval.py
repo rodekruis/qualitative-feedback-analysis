@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from langfuse.api import NotFoundError
 
 import analyze_eval
 from analyze_eval import (
@@ -25,6 +26,7 @@ from analyze_eval import (
     build_request_body,
     load_records,
     outcome_of,
+    read_judge_scores,
     resolve_records,
     save_answers,
 )
@@ -199,3 +201,58 @@ def test_save_answers_writes_one_line_per_case(
     # A case with no answer still gets a line, so every case is accounted for.
     assert lines[1]["case"] == "P03-en"
     assert lines[1]["analysis"] is None
+
+
+class _FakeTraces:
+    """Serves one trace per ``get`` call from a script; ``None`` means not ingested yet."""
+
+    def __init__(self, script: list[list[tuple[str, float]] | None]) -> None:
+        self._script = script
+        self.calls = 0
+
+    def get(self, trace_id: str) -> SimpleNamespace:
+        step = self._script[min(self.calls, len(self._script) - 1)]
+        self.calls += 1
+        if step is None:
+            raise NotFoundError(body=None)
+        return SimpleNamespace(
+            scores=[SimpleNamespace(name=name, value=value) for name, value in step]
+        )
+
+
+def _langfuse_with(traces: _FakeTraces) -> SimpleNamespace:
+    return SimpleNamespace(api=SimpleNamespace(trace=traces))
+
+
+def test_read_judge_scores_waits_for_all_four(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The judge runs after the response (#520), so the first reads can be empty."""
+    monkeypatch.setattr(analyze_eval.time, "sleep", lambda _: None)
+    all_four = [
+        ("faithfulness", 0.9),
+        ("coverage", 0.8),
+        ("clarity", 0.7),
+        ("quality_score", 0.85),
+        ("user_quality_score", 1.0),
+    ]
+    traces = _FakeTraces([None, [("faithfulness", 0.9)], all_four])
+
+    scores = read_judge_scores(_langfuse_with(traces), "abc")
+
+    assert scores == {
+        "faithfulness": 0.9,
+        "coverage": 0.8,
+        "clarity": 0.7,
+        "quality_score": 0.85,
+    }
+    assert traces.calls == 3
+
+
+def test_read_judge_scores_returns_what_it_found_at_the_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(analyze_eval.time, "sleep", lambda _: None)
+    traces = _FakeTraces([[("faithfulness", 0.9)]])
+
+    scores = read_judge_scores(_langfuse_with(traces), "abc", timeout=0.0)
+
+    assert scores == {"faithfulness": 0.9}

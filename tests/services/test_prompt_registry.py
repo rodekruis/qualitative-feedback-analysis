@@ -167,11 +167,7 @@ async def _summarize_bulk_calls() -> list[tuple[PromptRef | None, str]]:
     """Drive ``summarize_bulk``: tags ``summarize-aggregate-system``/``summarize-judge``."""
     fake_llm = FakeLLMPort(
         responses=[
-            _llm_response(
-                AggregateSummaryResultModel(
-                    title="t", summary="- point", quality_score=0.0
-                )
-            ),
+            _llm_response(AggregateSummaryResultModel(title="t", summary="- point")),
             _llm_response(_analyze_judge_text()),
         ]
     )
