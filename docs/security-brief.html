@@ -278,11 +278,14 @@
     <div class="card">
       <h2>Privacy &amp; PII Handling</h2>
       <ul>
-        <li>Every AI call is wrapped <strong>anonymise → send → de-anonymise</strong>; the model never sees raw personal data. <span class="cite">Presidio + spaCy, two-model NER union for person-name recall</span></li>
+        <li>Feedback is checked for personal data before AI calls and the model never sees personal data. <span class="cite">Presidio + spaCy, two-model NER union for person-name recall</span></li>
+        <li>Coding framework content is sent to the model unchanged and must not contain personal data.</li>
         <li>Analysis output <strong>keeps person-name placeholders un-restored</strong> — the analyst never sees the underlying name. NER is statistical, so this reduces re-identification risk; it does not guarantee zero.</li>
         <li><strong>Data minimisation by design:</strong> feedback content and model responses are never written to the database.</li>
-        <li>Currently powered by <strong>OpenAI's GPT-5.4</strong> model — accessed through <strong>Azure AI Foundry</strong> (Microsoft-hosted, Sweden Central), not OpenAI's servers. Prompts and completions are never available to OpenAI, never used to improve their models, or to train foundation models without explicit permission. <a href="https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy?tabs=azure-portal">Source</a></li>
-      </ul>
+        <li>The EspoCRM feedback flow flags sensitivity results for human review when confidence is missing or below its instance-specific threshold; this is not a guarantee of correct classification.</li>
+        <li>Currently powered by <strong data-model="azure/gpt-6.1-sol">OpenAI's GPT-6.1 Sol</strong> model — accessed through <strong>Azure AI Foundry</strong> (Microsoft-hosted, Sweden Central), not OpenAI's servers. Prompts and completions are never available to OpenAI, never used to improve their models, or to train foundation models without explicit permission. <a href="https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy?tabs=azure-portal">Source</a></li>
+                <li>Quality checks use a second model, <strong data-judge-model="azure_ai/mistral-medium-3-5">Mistral Medium 3.5</strong>, on the same Azure AI Foundry resource. It receives the same anonymised text.</li>
+              </ul>
     </div>
 
     <div class="card">
@@ -301,6 +304,7 @@
         <li>Every request carries a <strong>traceable correlation ID</strong> from entry to completion.</li>
         <li>Feedback content, prompts, model output and key values are <strong>never written to log messages</strong> — enforced in code. Diagnostic tracebacks may still carry provider-returned error text and are classified with the corpus for that reason.</li>
         <li>Centralised monitoring with <strong>automated alerts</strong> on errors, downtime and resource strain.</li>
+        <li>New images use OpenTelemetry API 1.45.1 or later to limit CPU use when parsing incoming trace headers (<a href="https://github.com/advisories/GHSA-xcq7-p3pf-p88h">CVE-2026-114603</a>). The fix takes effect when the rebuilt image is deployed.</li>
         <li>The database stores <strong>only call metadata</strong> — tenant ID, operation type, token counts, cost, latency, error class — never feedback text, prompts or model output. Queryable via a tenant-scoped usage/audit API.</li>
         <li>Application telemetry — request records, outbound-call records, exceptions and log lines — is exported to <strong>Azure Application Insights inside the same Azure subscription and region</strong>, not to any third-party log analytics service. Outbound-call records carry the parameterised database statement and the destination endpoint only, never parameter values, feedback text, prompts or model output.</li>
         <li>Every LLM call is also traced to a <strong>self-hosted Langfuse instance</strong> for call-level debugging. These traces carry the same call metadata as the database — model, tenant ID, operation, token counts, cost, latency — and, like the database, never the feedback text, prompt or model output.</li>
@@ -313,6 +317,7 @@
       <ul>
         <li>The database has <strong>no public network access</strong> and no password login — private network only, identity-based access.</li>
         <li><strong>TLS 1.2+ enforced</strong> everywhere; legacy insecure file-transfer protocols are disabled.</li>
+        <li><strong>Python CA bundle:</strong> New images require certifi 2026.10.19 or later, excluding the emSign root linked to compromised intermediate keys. Production must deploy a rebuilt image to use this update.</li>
         <li>Services authenticate to each other via <strong>managed identity</strong> — no shared-key secrets between components.</li>
         <li><strong>Isolated environments:</strong> development, staging and production each have their own resources.</li>
         <li>Hosted in <strong>Europe (Sweden)</strong> — data stays within the EU.</li>
@@ -324,6 +329,7 @@
       <ul>
         <li><strong>Static security scanning</strong> (CodeQL) and security-focused lint checks run on every change.</li>
         <li><strong>Automated dependency scanning</strong> keeps third-party libraries patched. Patch and minor updates merge without a human review only after all required checks pass and a 3-day cooldown. Major updates need a human review.</li>
+        <li><strong>Model integrity:</strong> spaCy models use official release files pinned by SHA-256 hash.</li>
         <li>Architectural boundaries are <strong>enforced by the build</strong>, not convention — the privacy-sensitive core stays isolated from vendor code.</li>
         <li>Releases require a <strong>named human's sign-off</strong> before reaching staging or production.</li>
         <li>The release pipeline's elevated, branch-protection-bypassing credential is scoped to only the version-bump commit; every other release step uses a standard, non-bypassing token.</li>

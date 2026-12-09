@@ -192,6 +192,17 @@ Stated as observables, not feelings:
   0.25 and 0.0. The reply still ends with the four lines, so the parser did not
   change. The model stays. #449 tries Mistral Large 4 when it is available in
   our Azure AI Foundry resources.
+- **Judge model changed to Mistral Large 4, 2026-11-13** (#449): the product
+  owner directed `azure_ai/mistral-large-4-latest`, deployed in the dev and prd
+  Foundry resources. It is newer than Medium 3.5 and cheaper: $0.70/1M input
+  and $2.10/1M output. The judge stays outside the GPT family. No eval
+  numbers compare the two judges yet. Until those runs are in Langfuse, the
+  rollback conditions above are the safeguard. Before 2026-11-13, the model
+  was `azure_ai/mistral-medium-3-5`, which the entries above name.
+- **Judge model back to Mistral Medium 3.5, 2026-11-20**: Mistral Large 4
+  made the judge calls too slow, because its latency is high. The judge model
+  is `azure_ai/mistral-medium-3-5` again. The Large 4 price entry stays, so
+  that a switch back does not record zero cost.
 
 ## Follow-up
 
