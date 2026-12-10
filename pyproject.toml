@@ -106,6 +106,7 @@ packages = ["src/qfa"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = [
     "integration: requires a real Postgres instance (excluded by default)",
     "e2e: end-to-end test with respx-mocked LiteLLM (excluded by default)",

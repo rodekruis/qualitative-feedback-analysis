@@ -89,6 +89,8 @@ INTEGRATION_DB_URL=postgresql+asyncpg://user:pw@host:5432/db make test-integrati
 
 ### Running a specific tier or test
 
+Pytest adds the repo root to its import path so tests can import shared helpers from `tests`.
+
 ```bash
 uv run pytest -m integration                          # tier 2 only
 uv run pytest -m e2e                                  # tier 3 only
