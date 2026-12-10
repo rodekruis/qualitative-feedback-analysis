@@ -206,8 +206,13 @@ def test_save_answers_writes_one_line_per_case(
 class _FakeScores:
     """Serves score-query results in the order scripted."""
 
-    def __init__(self, script: list[list[tuple[str, float]]]) -> None:
+    def __init__(
+        self,
+        script: list[list[tuple[str, float]]],
+        data_types: dict[str, str] | None = None,
+    ) -> None:
         self._script = script
+        self._data_types = data_types or {}
         self.calls = 0
         self.trace_ids: list[str] = []
 
@@ -217,7 +222,11 @@ class _FakeScores:
         self.calls += 1
         return SimpleNamespace(
             data=[
-                SimpleNamespace(name=name, value=value, data_type="NUMERIC")
+                SimpleNamespace(
+                    name=name,
+                    value=value,
+                    data_type=self._data_types.get(name, "NUMERIC"),
+                )
                 for name, value in step
             ]
         )
@@ -287,6 +296,20 @@ def test_read_judge_scores_returns_what_it_found_at_the_timeout(
     scores = read_judge_scores(_langfuse_with(scores_client), "abc", timeout=0.0)
 
     assert scores == {"faithfulness": 0.9}
+
+
+def test_read_judge_scores_ignores_non_numeric_scores(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(analyze_eval.time, "sleep", lambda _: None)
+    scores_client = _FakeScores(
+        [[("faithfulness", 0.9), ("coverage", 0.8)]],
+        data_types={"faithfulness": "CATEGORICAL"},
+    )
+
+    scores = read_judge_scores(_langfuse_with(scores_client), "abc", timeout=0.0)
+
+    assert scores == {"coverage": 0.8}
 
 
 def test_read_judge_model_waits_for_judge_observation(
