@@ -20,7 +20,7 @@ ARG EMBEDDING_E5_REVISION=d128750597153bb5987e10b1c3493a34e5a4502a
 # rest of the image is unaffected.
 FROM python:3.13-slim AS model
 ARG EMBEDDING_E5_REVISION
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /usr/local/bin/uv
 WORKDIR /build
 COPY scripts/fetch_embedding_model.py .
 # --no-project ignores pyproject constraints, so keep these floors in sync.
@@ -41,7 +41,7 @@ ARG EMBEDDING_E5_REVISION
 # independent of qfa.__version__ (which only changes on a semantic-release
 # bump, not on every dev deploy).
 ARG GIT_SHA=unknown
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /usr/local/bin/uv
 WORKDIR /app
 
 # Force stdout/stderr unbuffered. Without this, Python block-buffers output

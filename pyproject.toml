@@ -62,6 +62,9 @@ dependencies = [
 ]
 
 [tool.uv]
+# Oldest uv that reads dependency-metadata for the spaCy model wheel offline.
+# CI and the Dockerfile pin an exact version: change all three together.
+required-version = ">=0.13.14"
 constraint-dependencies = [
     # GHSA-6q48-6c7w-9gw2: exclude the affected emSign root.
     "certifi>=2026.10.19",
