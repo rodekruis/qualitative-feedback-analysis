@@ -192,6 +192,20 @@ sensitive, so a low-scoring not-sensitive trace is how a suspected false
 negative surfaces. A failed or unparsable judge reply records nothing, so
 a missing score and a low score mean different things.
 
+`analyze_bulk` (both modes) also sends two counts per request. They are not
+judge scores and they are not in `[0, 1]`:
+
+| Score | What it counts |
+|---|---|
+| `points_without_records` | Points (`###` sections) with no `Records:` line that cites a request record. An answer without headings counts as one point. |
+| `unknown_record_ids` | Distinct ids on `Records:` lines that match no request record. |
+
+The same counts go to the log, on one line per request:
+
+```text
+record citations: call_id=<uuid> points_without_records=1 unknown_record_ids=2
+```
+
 `qfa.adapters.evaluation.LangfuseEvaluationAdapter` sends the scores through
 the `langfuse` Python client. `NoOpEvaluationAdapter` discards them instead.
 When `LANGFUSE_PUBLIC_KEY` or `LANGFUSE_SECRET_KEY` is unset, the

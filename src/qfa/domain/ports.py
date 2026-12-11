@@ -55,7 +55,8 @@ class EvaluationPort(Protocol):
             Score name, e.g. ``"faithfulness"``, ``"coverage"``,
             ``"clarity"``, ``"quality_score"``.
         value : float
-            The score value, in ``[0, 1]``.
+            In ``[0, 1]`` for a judge score. A count of zero or more for a
+            format count such as ``points_without_records``.
         endpoint : str
             Operation that produced the score, e.g. ``"summarize"``. Stored
             on the score itself so dashboards can filter scores by endpoint.

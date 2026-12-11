@@ -9,7 +9,9 @@ from qfa.domain.models import (
     FeedbackRecordModel,
 )
 from qfa.services.record_links import (
+    CitationGaps,
     annotate_source_citation_checks,
+    count_citation_gaps,
     format_record_citations,
     hyperlink_form_references,
 )
@@ -441,3 +443,81 @@ class TestFormatRecordCitations:
         )
 
         assert format_record_citations(once, records, FEEDBACK_URL) == once
+
+
+NO_MATCH = "**Records:** no matching records."
+
+
+class TestMadeUpRecordIds:
+    """A ``Records:`` line that cites no request record (#429)."""
+
+    def test_a_records_line_with_only_made_up_ids_becomes_a_note(self):
+        records = (_feedback(1),)
+        for line, expected in (
+            ("Records: Form-99998, Form-99999", NO_MATCH),
+            ("**Records:** Form-99999.", NO_MATCH),
+            ("- records: Form-99999", f"- {NO_MATCH}"),
+            ("Records:", NO_MATCH),
+        ):
+            assert format_record_citations(line, records, FEEDBACK_URL) == expected
+
+    def test_a_line_with_another_label_is_not_rewritten(self):
+        records = (_feedback(1),)
+        text = "Location: Lisbon\nRegistros: Form-99999"
+
+        assert format_record_citations(text, records, FEEDBACK_URL) == text
+
+    def test_made_up_ids_next_to_a_real_id_stay_plain_text(self):
+        records = (_feedback(1),)
+
+        result = format_record_citations(
+            "Records: Form-00001, Form-99999", records, FEEDBACK_URL
+        )
+
+        assert result == f"**Records:** [Form-00001]({FEEDBACK_URL}/fb-1), Form-99999"
+
+    def test_a_formatted_answer_is_left_alone_when_processed_again(self):
+        records = (_feedback(1),)
+        text = "### A\nRecords: Form-00001\n\n### B\nRecords: Form-99999"
+
+        once = format_record_citations(text, records, FEEDBACK_URL)
+
+        assert NO_MATCH in once
+        assert format_record_citations(once, records, FEEDBACK_URL) == once
+
+
+class TestCountCitationGaps:
+    def test_a_well_formed_answer_has_no_gaps(self):
+        records = (_feedback(1), _meeting(1))
+        text = (
+            "Intro without records.\n\n"
+            "### Water\nText.\nRecords: Form-00001\n\n"
+            "### Health\nText.\n**Records:** MTG-0001, Form-00001."
+        )
+
+        assert count_citation_gaps(text, records) == CitationGaps(0, 0)
+
+    def test_counts_points_without_a_valid_records_line(self):
+        records = (_feedback(1),)
+        text = (
+            "### Water\nText.\n\n"
+            "### Health\nRecords: Form-99999\n\n"
+            "### Food\nRegistros: Form-00001\n\n"
+            "### Shelter\nRecords: Form-00001"
+        )
+
+        assert count_citation_gaps(text, records).points_without_records == 3
+
+    def test_counts_each_made_up_id_once(self):
+        records = (_feedback(1),)
+        text = (
+            "### Water\nRecords: Form-00001, Form-99999\n\n"
+            "### Health\nRecords: Form-99999, Form-99998"
+        )
+
+        assert count_citation_gaps(text, records).unknown_record_ids == 2
+
+    def test_an_answer_without_headings_is_one_point(self):
+        records = (_feedback(1),)
+
+        assert count_citation_gaps("Just prose.", records) == CitationGaps(1, 0)

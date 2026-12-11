@@ -38,9 +38,12 @@ _CITATION_LINE = re.compile(
 )
 
 _RECORDS_LINE = re.compile(
-    r"^\s*(?:[-*+]\s+)?(?:\*\*|__)?\s*Records(?:\*\*|__)?\s*[:\uff1a]",
+    r"^(?P<lead>\s*(?:[-*+]\s+)?)(?:\*\*|__)?\s*Records(?:\*\*|__)?\s*[:\uff1a]",
     re.IGNORECASE,
 )
+_MARKDOWN_LINK = re.compile(r"\[(?P<text>[^\]]*)\]\([^)]*\)")
+_POINTER_SUFFIX = f'*See "{OVERFLOW_HEADING}" at the end.*'
+_NO_MATCHING_RECORDS = "**Records:** no matching records."
 _SOURCE_LINE = re.compile(
     r"^\s*(?:[-*+]\s+)?(?:\*\*|__)?\s*Sources(?:\*\*|__)?"
     r"\s*[:\uff1a]\s*(?:\*\*|__)?\s*(?P<label>.*?)\s*$",
@@ -219,6 +222,9 @@ def format_record_citations(
     (see :func:`_pointer_line`). Shorter lines keep their ids inline. Every
     citation line gets a bold label, and ids in normal sentences are only
     linked. Unknown ids stay plain text, so an invented id stays visible.
+    A line labelled ``Records`` with no request id at all becomes
+    ``**Records:** no matching records.`` (#429). Other labels are not
+    rewritten, so ``Location: Lisbon`` stays.
 
     Plain Markdown only: EspoCRM escapes raw HTML in Text fields, so a
     ``<details>`` fold shows as literal text. Counts are in English in every
@@ -246,7 +252,13 @@ def format_record_citations(
             continue
         citation = _parse_citation_line(line, kinds)
         if citation is None:
-            lines.append(apply_links(line))
+            records_line = _split_records_line(line)
+            if records_line is not None and not any(
+                item in kinds for item in records_line[1]
+            ):
+                lines.append(f"{records_line[0]}{_NO_MATCHING_RECORDS}")
+            else:
+                lines.append(apply_links(line))
         elif len(citation.ids) <= MAX_INLINE_RECORD_IDS:
             lines.append(
                 f"{citation.lead}**{citation.label}{citation.colon}** "
@@ -290,6 +302,67 @@ def _parse_citation_line(line: str, kinds: dict[str, bool]) -> _CitationLine | N
     )
 
 
+def _split_records_line(line: str) -> tuple[str, list[str]] | None:
+    """Split a line labelled ``Records`` into its list marker and items.
+
+    Returns ``None`` for any other line, and for the pointer line of a moved
+    list. A linked id counts as its link text, so a formatted line reads back
+    as the same ids. Items are not checked to be single tokens.
+    """
+    match = _RECORDS_LINE.match(line)
+    if match is None or line.endswith(_POINTER_SUFFIX):
+        return None
+    rest = _MARKDOWN_LINK.sub(r"\g<text>", line[match.end() :])
+    rest = rest.strip().strip("*_").strip().rstrip(".")
+    items = [item.strip() for item in rest.split(",")]
+    return match["lead"], [item for item in items if item]
+
+
+class CitationGaps(NamedTuple):
+    """How far one answer strays from the ``Records:`` format (#429).
+
+    The field names are also the Langfuse score names.
+    """
+
+    points_without_records: int
+    """Points with no ``Records:`` line that cites a request record."""
+
+    unknown_record_ids: int
+    """Distinct ids on ``Records:`` lines that match no request record."""
+
+
+def count_citation_gaps(text: str, records: tuple[AnalysisRecord, ...]) -> CitationGaps:
+    """Count the format gaps in a raw answer, before :func:`format_record_citations`.
+
+    A point is a heading section. Text before the first heading is not a point,
+    but an answer without headings is one point. Only lines labelled
+    ``Records`` count, the label the prompt asks for in every language.
+    """
+    known = {record.id for record in records if record.id}
+    sections: list[list[str]] = [[]]
+    for line in text.split("\n"):
+        if _HEADING.match(line):
+            sections.append([])
+        sections[-1].append(line)
+    points = sections[1:] or sections
+
+    missing = 0
+    unknown: set[str] = set()
+    for point in points:
+        items = [
+            item
+            for line in point
+            if (records_line := _split_records_line(line)) is not None
+            for item in records_line[1]
+        ]
+        if not any(item in known for item in items):
+            missing += 1
+        unknown.update(
+            item for item in items if item not in known and len(item.split()) == 1
+        )
+    return CitationGaps(missing, len(unknown))
+
+
 def _count_by_kind(ids: list[str], kinds: dict[str, bool]) -> tuple[int, int, int]:
     """Count ``ids`` as ``(feedback, meetings, unmatched)``."""
     meetings = sum(1 for item in ids if kinds.get(item) is True)
@@ -317,7 +390,7 @@ def _pointer_line(label: str) -> str:
     With :func:`_overflow_section`, the only place that knows the shape of a
     moved list, so a change of shape touches only these two functions.
     """
-    return f'**Records:** {label}. *See "{OVERFLOW_HEADING}" at the end.*'
+    return f"**Records:** {label}. {_POINTER_SUFFIX}"
 
 
 def _overflow_section(moved: list[tuple[str, str, str]]) -> str:

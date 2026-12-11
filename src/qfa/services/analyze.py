@@ -42,7 +42,7 @@ from qfa.domain.models import (
 )
 from qfa.domain.ports import AnonymizationPort, EmbeddingPort, EvaluationPort, LLMPort
 from qfa.services.background_judge import BackgroundJudgeRunner
-from qfa.services.call_context import judge_call
+from qfa.services.call_context import current_call_context, judge_call
 from qfa.services.clustering import cluster_records
 from qfa.services.coding_trends import build_coding_trend_table
 from qfa.services.hierarchical_prompts import (
@@ -71,7 +71,9 @@ from qfa.services.prompts import (
     includes_both_sources,
 )
 from qfa.services.record_links import (
+    CitationGaps,
     annotate_source_citation_checks,
+    count_citation_gaps,
     format_record_citations,
 )
 from qfa.settings import AnalyzeSettings, OrchestratorSettings
@@ -362,6 +364,9 @@ class AnalyzeService:
                 analysis_text, restorable_mapping
             )
 
+        self._report_citation_gaps(
+            count_citation_gaps(analysis_text, request.feedback_records)
+        )
         analysis_text = annotate_source_citation_checks(
             analysis_text, request.feedback_records
         )
@@ -397,6 +402,31 @@ class AnalyzeService:
         )
 
         return AnalysisResultModel(result=analysis_text, coding_trends=trend_table)
+
+    def _report_citation_gaps(self, gaps: CitationGaps) -> None:
+        """Log *gaps* and send each count to Langfuse, named after its field.
+
+        Sent on the request's trace, next to the judge scores. Skipped outside
+        an HTTP request or without an evaluator, like
+        :func:`~qfa.services.judge_scoring.record_judge_scores`.
+        """
+        ctx = current_call_context.get()
+        logger.info(
+            "record citations: call_id=%s points_without_records=%d "
+            "unknown_record_ids=%d",
+            "-" if ctx is None else ctx.call_id,
+            gaps.points_without_records,
+            gaps.unknown_record_ids,
+        )
+        if self._evaluator is None or ctx is None:
+            return
+        for name, value in gaps._asdict().items():
+            self._evaluator.record_score(
+                trace_id=ctx.call_id.hex,
+                name=name,
+                value=value,
+                endpoint=ctx.operation,
+            )
 
     async def _judge_single_pass(
         self,
@@ -758,6 +788,9 @@ class AnalyzeService:
             }
             analysis_text = self._anonymizer.deanonymize(analysis_text, restorable)
 
+        self._report_citation_gaps(
+            count_citation_gaps(analysis_text, request.feedback_records)
+        )
         analysis_text = annotate_source_citation_checks(
             analysis_text, request.feedback_records
         )
