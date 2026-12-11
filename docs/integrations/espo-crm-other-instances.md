@@ -17,7 +17,7 @@ An instance flowchart is updated by importing it with **Create & Update**, which
 
 - Never change or reuse these ids. A new flowchart gets a new id: lowercase letters and digits, at most 17 characters.
 - Keep the version and instance out of the `id` and the name; they go in the Description.
-- A flowchart that was imported earlier with a random id is moved once: import the fixed-id copy as inactive, deactivate the old one, activate the new one, delete the old one.
+- A flowchart that was imported earlier with a random id is moved once: export the old flowchart, import the fixed-id copy as inactive, deactivate the old one, wait for its running processes to finish, then test and activate the new one. Keep the old flowchart inactive for rollback until the new one is accepted.
 
 ## Description format
 
@@ -111,10 +111,10 @@ Neither method shows these:
 3. The agent reads the mapping from the Descriptions and lists what changed on `main` since `sourceCommit`, including new fields, options or secrets.
 4. Recheck only what step 3 flagged, with the MCP or by hand.
 5. The agent rebuilds the *previous* `sourceCommit` with the mapping and compares it with the export. Every difference is a local edit: decide to keep or drop it; the agent does not drop it silently.
-6. The agent rebuilds each flowchart with the same `id` and name, updates `sourceCommit` and `schemaCheckedAt`, and adds a change log entry.
-7. Import with **Create & Update** at a quiet moment.
-8. Run the synthetic tests, check the flowcharts are still active, and save the new export.
+6. The agent rebuilds each flowchart with the same `id` and name, updates `sourceCommit` and `schemaCheckedAt`, and adds a change log entry. Leave `isActive`, owner, teams and category out of update CSVs to preserve their values.
+7. Record which flowcharts are active, then deactivate those being updated. Wait for their running processes to finish; deactivation is not a way to cancel them. Pause incoming work during the maintenance window or track records that need processing afterwards.
+8. Import with **Create & Update**. Temporarily activate only the flowcharts needed for controlled synthetic tests, check the error and human-review paths, then restore the recorded active states. Check for duplicate active versions and records missed during maintenance, and save the new export.
 
-To roll back, import the export from step 1 with **Create & Update** and check `isActive`.
+To roll back, deactivate the affected flowcharts, wait for running processes to finish, import the export from step 1 with **Create & Update**, and restore the recorded active states.
 
-Not yet verified: whether **Create & Update** leaves `isActive`, owner, teams and category unchanged when those columns are left out of the CSV, and how it affects processes that are running during the import. Until this is tested, check them after every update.
+The Uganda administrator confirmed that **Create & Update** preserves `isActive`, owner, teams and category when their columns are omitted. Use the deactivate-and-wait step rather than relying on how an import affects running processes.
