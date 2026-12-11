@@ -14,7 +14,11 @@ The flowcharts compose request bodies based on three distinct workflows.
 
 ![Espo flowchart for saving a single feedback item](../assets/espo_feedback_save_flow.png)
 
-The flow calls `summarize`, `detect-sensitive` and `assign-codes` for requested operations. Its parallel gateway does not guarantee simultaneous HTTP calls. The summary gateway accepts `requested`, not `queued`.
+The flow calls `summarize`, `detect-sensitive` and `assign-codes` independently for requested operations. Its parallel gateway does not guarantee simultaneous HTTP calls. The summary gateway accepts `requested`, not `queued`.
+
+Only the coding branch builds and sends the coding framework (`codingLevel1/2/3`) to `assign-codes`. Summary and sensitivity detection do not use `$$rootCodes`: they work without coding entities or fields when coding is not requested. Missing coding labels are sent as nullable metadata. Empty coding fields on a record do not prevent coding against a configured framework.
+
+Non-coding installations must not request coding; an explicit coding request still requires its framework and output fields. Each enabled endpoint needs its own status, output and error fields (listed below), feedback text, `QFA_API_BASE_URL`, `QFA_API_KEY` and a working BPM runner. These remain configuration requirements, not optional coding dependencies.
 
 > **Note:** The entire coding framework (all codingLevel1, codingLevel2, codingLevel3 items) is sent to the `assign-codes` endpoint. Names and any descriptions sent with them reach the model unchanged. Do not put personal data in these fields.
 
