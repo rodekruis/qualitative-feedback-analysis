@@ -18,11 +18,11 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from langfuse.api import NotFoundError
 
 import analyze_eval
 from analyze_eval import (
     _make_analyze,
+    _read_judge_model,
     build_request_body,
     load_records,
     outcome_of,
@@ -203,25 +203,64 @@ def test_save_answers_writes_one_line_per_case(
     assert lines[1]["analysis"] is None
 
 
-class _FakeTraces:
-    """Serves one trace per ``get`` call from a script; ``None`` means not ingested yet."""
+class _FakeScores:
+    """Serves score-query results in the order scripted."""
 
-    def __init__(self, script: list[list[tuple[str, float]] | None]) -> None:
+    def __init__(
+        self,
+        script: list[list[tuple[str, float]]],
+        data_types: dict[str, str] | None = None,
+    ) -> None:
         self._script = script
+        self._data_types = data_types or {}
         self.calls = 0
+        self.trace_ids: list[str] = []
 
-    def get(self, trace_id: str) -> SimpleNamespace:
+    def get_many(self, *, trace_id: str) -> SimpleNamespace:
+        self.trace_ids.append(trace_id)
         step = self._script[min(self.calls, len(self._script) - 1)]
         self.calls += 1
-        if step is None:
-            raise NotFoundError(body=None)
         return SimpleNamespace(
-            scores=[SimpleNamespace(name=name, value=value) for name, value in step]
+            data=[
+                SimpleNamespace(
+                    name=name,
+                    value=value,
+                    data_type=self._data_types.get(name, "NUMERIC"),
+                )
+                for name, value in step
+            ]
         )
 
 
-def _langfuse_with(traces: _FakeTraces) -> SimpleNamespace:
-    return SimpleNamespace(api=SimpleNamespace(trace=traces))
+class _FakeObservations:
+    """Serves observation-query results in the order scripted."""
+
+    def __init__(self, script: list[list[tuple[str, str | None]]]) -> None:
+        self._script = script
+        self.calls = 0
+        self.queries: list[tuple[str, str]] = []
+
+    def get_many(self, *, trace_id: str, name: str) -> SimpleNamespace:
+        self.queries.append((trace_id, name))
+        step = self._script[min(self.calls, len(self._script) - 1)]
+        self.calls += 1
+        return SimpleNamespace(
+            data=[
+                SimpleNamespace(name=observation_name, model=model)
+                for observation_name, model in step
+            ]
+        )
+
+
+def _langfuse_with(
+    scores: _FakeScores,
+    observations: _FakeObservations | None = None,
+) -> SimpleNamespace:
+    api = SimpleNamespace(
+        scores=scores,
+        observations=observations or _FakeObservations([[]]),
+    )
+    return SimpleNamespace(api=api)
 
 
 def test_read_judge_scores_waits_for_all_four(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -234,9 +273,9 @@ def test_read_judge_scores_waits_for_all_four(monkeypatch: pytest.MonkeyPatch) -
         ("quality_score", 0.85),
         ("user_quality_score", 1.0),
     ]
-    traces = _FakeTraces([None, [("faithfulness", 0.9)], all_four])
+    scores_client = _FakeScores([[], [("faithfulness", 0.9)], all_four])
 
-    scores = read_judge_scores(_langfuse_with(traces), "abc")
+    scores = read_judge_scores(_langfuse_with(scores_client), "abc")
 
     assert scores == {
         "faithfulness": 0.9,
@@ -244,15 +283,60 @@ def test_read_judge_scores_waits_for_all_four(monkeypatch: pytest.MonkeyPatch) -
         "clarity": 0.7,
         "quality_score": 0.85,
     }
-    assert traces.calls == 3
+    assert scores_client.calls == 3
+    assert scores_client.trace_ids == ["abc", "abc", "abc"]
 
 
 def test_read_judge_scores_returns_what_it_found_at_the_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(analyze_eval.time, "sleep", lambda _: None)
-    traces = _FakeTraces([[("faithfulness", 0.9)]])
+    scores_client = _FakeScores([[("faithfulness", 0.9)]])
 
-    scores = read_judge_scores(_langfuse_with(traces), "abc", timeout=0.0)
+    scores = read_judge_scores(_langfuse_with(scores_client), "abc", timeout=0.0)
 
     assert scores == {"faithfulness": 0.9}
+
+
+def test_read_judge_scores_ignores_non_numeric_scores(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(analyze_eval.time, "sleep", lambda _: None)
+    scores_client = _FakeScores(
+        [[("faithfulness", 0.9), ("coverage", 0.8)]],
+        data_types={"faithfulness": "CATEGORICAL"},
+    )
+
+    scores = read_judge_scores(_langfuse_with(scores_client), "abc", timeout=0.0)
+
+    assert scores == {"coverage": 0.8}
+
+
+def test_read_judge_model_waits_for_judge_observation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(analyze_eval.time, "sleep", lambda _: None)
+    observations = _FakeObservations(
+        [[], [("analyze:judge", "azure_ai/mistral-medium-3-5")]]
+    )
+
+    model = _read_judge_model(_langfuse_with(_FakeScores([[]]), observations), "abc")
+
+    assert model == "azure_ai/mistral-medium-3-5"
+    assert observations.calls == 2
+    assert observations.queries == [
+        ("abc", "analyze:judge"),
+        ("abc", "analyze:judge"),
+    ]
+
+
+def test_read_judge_model_returns_unknown_when_observation_is_missing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(analyze_eval.time, "sleep", lambda _: None)
+    observations = _FakeObservations([[]])
+
+    model = _read_judge_model(_langfuse_with(_FakeScores([[]]), observations), "abc")
+
+    assert model == "unknown"
+    assert "no analyze:judge observation found" in capsys.readouterr().out

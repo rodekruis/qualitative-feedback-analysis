@@ -37,7 +37,6 @@ from typing import Any
 
 import httpx
 from langfuse import Evaluation
-from langfuse.api import NotFoundError
 
 from _common import (
     langfuse_client,
@@ -229,16 +228,12 @@ def read_judge_scores(
     deadline = time.monotonic() + timeout
     found: dict[str, float] = {}
     while True:
-        try:
-            trace = langfuse.api.trace.get(trace_id)
-        except NotFoundError:
-            trace = None
-        if trace is not None:
-            found = {
-                score.name: score.value
-                for score in trace.scores
-                if score.name in JUDGE_SCORE_NAMES
-            }
+        scores = langfuse.api.scores.get_many(trace_id=trace_id).data
+        found = {
+            score.name: score.value
+            for score in scores
+            if score.name in JUDGE_SCORE_NAMES and score.data_type == "NUMERIC"
+        }
         if len(found) == len(JUDGE_SCORE_NAMES) or time.monotonic() >= deadline:
             return found
         time.sleep(JUDGE_POLL_INTERVAL_SECONDS)
@@ -354,14 +349,12 @@ def _read_judge_model(langfuse: Any, trace_id: str) -> str:
     """
     deadline = time.monotonic() + JUDGE_TRACE_TIMEOUT_SECONDS
     while True:
-        try:
-            trace = langfuse.api.trace.get(trace_id)
-        except NotFoundError:
-            trace = None
-        if trace is not None:
-            for observation in trace.observations:
-                if observation.name == JUDGE_OBSERVATION_NAME and observation.model:
-                    return observation.model
+        observations = langfuse.api.observations.get_many(
+            trace_id=trace_id, name=JUDGE_OBSERVATION_NAME
+        ).data
+        for observation in observations:
+            if observation.model:
+                return observation.model
         if time.monotonic() >= deadline:
             break
         time.sleep(JUDGE_POLL_INTERVAL_SECONDS)
