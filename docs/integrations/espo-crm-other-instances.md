@@ -117,4 +117,4 @@ Neither method shows these:
 
 To roll back, deactivate the affected flowcharts, wait for running processes to finish, import the export from step 1 with **Create & Update**, and restore the recorded active states.
 
-The Uganda administrator confirmed that **Create & Update** preserves `isActive`, owner, teams and category when their columns are omitted. Use the deactivate-and-wait step rather than relying on how an import affects running processes.
+Tested: **Create & Update** preserves `isActive`, owner, teams and category when their columns are omitted. Use the deactivate-and-wait step rather than relying on how an import affects running processes.
