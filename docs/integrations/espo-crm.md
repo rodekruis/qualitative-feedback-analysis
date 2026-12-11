@@ -188,6 +188,8 @@ These CSV files serve as the versioning mechanism: whenever a flowchart is updat
 
 > **Version requirement:** Dynamic API URL selection requires EspoCRM **9.2.3 or higher**. On older versions `QFA_API_BASE_URL` cannot be read from App Secrets at runtime and the URL must be hard-coded in the flowchart. Always upgrade to the latest supported version.
 
+Instances with different entity or field names use adapted copies of these flowcharts; see [Using QFA flowcharts on other EspoCRM instances](espo-crm-other-instances.md).
+
 ### Exporting a flowchart
 
 1. In EspoCRM, go to **Flowcharts**.
