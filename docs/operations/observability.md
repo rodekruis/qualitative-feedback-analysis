@@ -197,8 +197,8 @@ judge scores and they are not in `[0, 1]`:
 
 | Score | What it counts |
 |---|---|
-| `points_without_records` | Points (`###` sections) with no `Records:` line that cites a request record. An answer without headings counts as one point. |
-| `unknown_record_ids` | Distinct ids on `Records:` lines that match no request record. |
+| `points_without_records` | Points (`###` sections) with no `Records:` line that cites a request record. An answer without `###` headings counts as one point. |
+| `unknown_record_ids` | Distinct words with a digit on `Records:` lines that match no request record. Words such as `none` do not count. |
 
 The same counts go to the log, on one line per request:
 

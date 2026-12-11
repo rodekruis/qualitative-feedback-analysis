@@ -28,6 +28,7 @@ MAX_INLINE_RECORD_IDS = 5
 """A ``Records:`` line with more ids than this moves to the end of the answer."""
 
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<title>.*?)\s*#*\s*$")
+_POINT_HEADING = re.compile(r"^\s{0,3}###\s")
 
 OVERFLOW_HEADING = "Records per point"
 """Title of the closing section that holds the long lists (English in every language)."""
@@ -42,6 +43,8 @@ _RECORDS_LINE = re.compile(
     re.IGNORECASE,
 )
 _MARKDOWN_LINK = re.compile(r"\[(?P<text>[^\]]*)\]\([^)]*\)")
+_LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+_TOKEN = re.compile(r"[^\s,;()\[\]`*]+")
 _POINTER_SUFFIX = f'*See "{OVERFLOW_HEADING}" at the end.*'
 _NO_MATCHING_RECORDS = "**Records:** no matching records."
 _SOURCE_LINE = re.compile(
@@ -222,9 +225,10 @@ def format_record_citations(
     (see :func:`_pointer_line`). Shorter lines keep their ids inline. Every
     citation line gets a bold label, and ids in normal sentences are only
     linked. Unknown ids stay plain text, so an invented id stays visible.
-    A line labelled ``Records`` with no request id at all becomes
-    ``**Records:** no matching records.`` (#429). Other labels are not
-    rewritten, so ``Location: Lisbon`` stays.
+    A line labelled ``Records`` with no request id anywhere after the label
+    becomes ``**Records:** no matching records.`` (#429). A bare ``Records:``
+    label stays, because its ids can be on the lines below. Other labels are
+    not rewritten, so ``Location: Lisbon`` stays.
 
     Plain Markdown only: EspoCRM escapes raw HTML in Text fields, so a
     ``<details>`` fold shows as literal text. Counts are in English in every
@@ -253,8 +257,10 @@ def format_record_citations(
         citation = _parse_citation_line(line, kinds)
         if citation is None:
             records_line = _split_records_line(line)
-            if records_line is not None and not any(
-                item in kinds for item in records_line[1]
+            if (
+                records_line is not None
+                and records_line[1]
+                and not any(token in kinds for token in records_line[1])
             ):
                 lines.append(f"{records_line[0]}{_NO_MATCHING_RECORDS}")
             else:
@@ -303,19 +309,39 @@ def _parse_citation_line(line: str, kinds: dict[str, bool]) -> _CitationLine | N
 
 
 def _split_records_line(line: str) -> tuple[str, list[str]] | None:
-    """Split a line labelled ``Records`` into its list marker and items.
+    """Split a line labelled ``Records`` into its list marker and the words after the label.
 
     Returns ``None`` for any other line, and for the pointer line of a moved
-    list. A linked id counts as its link text, so a formatted line reads back
-    as the same ids. Items are not checked to be single tokens.
+    list. Any separator works, so ``Form-1 and Form-2`` gives both ids.
     """
     match = _RECORDS_LINE.match(line)
     if match is None or line.endswith(_POINTER_SUFFIX):
         return None
-    rest = _MARKDOWN_LINK.sub(r"\g<text>", line[match.end() :])
-    rest = rest.strip().strip("*_").strip().rstrip(".")
-    items = [item.strip() for item in rest.split(",")]
-    return match["lead"], [item for item in items if item]
+    return match["lead"], _tokens(line[match.end() :])
+
+
+def _tokens(text: str) -> list[str]:
+    """Words in ``text``, with a linked id read as its link text."""
+    words = _TOKEN.findall(_MARKDOWN_LINK.sub(r"\g<text>", text))
+    return [word for word in (w.strip("._:") for w in words) if word]
+
+
+def _cited_tokens(section: list[str]) -> list[str]:
+    """Words on the ``Records`` lines of one section.
+
+    A bare ``Records:`` label takes the rest of the section, so a list with
+    one id per line below the label counts.
+    """
+    tokens: list[str] = []
+    for index, line in enumerate(section):
+        records_line = _split_records_line(line)
+        if records_line is None:
+            continue
+        tokens.extend(records_line[1])
+        if not records_line[1]:
+            for below in section[index + 1 :]:
+                tokens.extend(_tokens(_LIST_MARKER.sub("", below)))
+    return tokens
 
 
 class CitationGaps(NamedTuple):
@@ -328,37 +354,36 @@ class CitationGaps(NamedTuple):
     """Points with no ``Records:`` line that cites a request record."""
 
     unknown_record_ids: int
-    """Distinct ids on ``Records:`` lines that match no request record."""
+    """Distinct words with a digit on ``Records:`` lines that match no request record."""
 
 
 def count_citation_gaps(text: str, records: tuple[AnalysisRecord, ...]) -> CitationGaps:
     """Count the format gaps in a raw answer, before :func:`format_record_citations`.
 
-    A point is a heading section. Text before the first heading is not a point,
-    but an answer without headings is one point. Only lines labelled
-    ``Records`` count, the label the prompt asks for in every language.
+    A point is a ``###`` section, the heading the prompt asks for. Text before
+    the first point is not a point, but its made-up ids count. An answer
+    without ``###`` headings is one point. Only lines labelled ``Records``
+    count, the label the prompt asks for in every language. A word without a
+    digit, such as ``none``, is not counted as a made-up id.
     """
     known = {record.id for record in records if record.id}
     sections: list[list[str]] = [[]]
     for line in text.split("\n"):
-        if _HEADING.match(line):
+        if _POINT_HEADING.match(line):
             sections.append([])
         sections[-1].append(line)
-    points = sections[1:] or sections
 
     missing = 0
     unknown: set[str] = set()
-    for point in points:
-        items = [
-            item
-            for line in point
-            if (records_line := _split_records_line(line)) is not None
-            for item in records_line[1]
-        ]
-        if not any(item in known for item in items):
+    for index, section in enumerate(sections):
+        tokens = _cited_tokens(section)
+        is_point = index > 0 or len(sections) == 1
+        if is_point and not any(token in known for token in tokens):
             missing += 1
         unknown.update(
-            item for item in items if item not in known and len(item.split()) == 1
+            token
+            for token in tokens
+            if token not in known and any(char.isdigit() for char in token)
         )
     return CitationGaps(missing, len(unknown))
 

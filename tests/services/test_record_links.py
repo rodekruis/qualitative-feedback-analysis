@@ -457,9 +457,29 @@ class TestMadeUpRecordIds:
             ("Records: Form-99998, Form-99999", NO_MATCH),
             ("**Records:** Form-99999.", NO_MATCH),
             ("- records: Form-99999", f"- {NO_MATCH}"),
-            ("Records:", NO_MATCH),
+            ("Records: none", NO_MATCH),
         ):
             assert format_record_citations(line, records, FEEDBACK_URL) == expected
+
+    def test_a_real_id_in_a_loosely_formatted_line_is_linked_not_replaced(self):
+        records = (_feedback(1), _feedback(2))
+        link_1 = f"[Form-00001]({FEEDBACK_URL}/fb-1)"
+        link_2 = f"[Form-00002]({FEEDBACK_URL}/fb-2)"
+        for line, expected in (
+            ("Records: Form-00001 and Form-00002", f"Records: {link_1} and {link_2}"),
+            ("Records: Form-00001; Form-00002", f"Records: {link_1}; {link_2}"),
+            ("Records: Form-00001 (water)", f"Records: {link_1} (water)"),
+            ("Records: `Form-00001`", f"Records: `{link_1}`"),
+        ):
+            assert format_record_citations(line, records, FEEDBACK_URL) == expected
+
+    def test_a_records_label_with_the_ids_below_it_stays(self):
+        records = (_feedback(1),)
+        text = "Records:\n- Form-00001"
+
+        assert format_record_citations(text, records, FEEDBACK_URL) == (
+            f"Records:\n- [Form-00001]({FEEDBACK_URL}/fb-1)"
+        )
 
     def test_a_line_with_another_label_is_not_rewritten(self):
         records = (_feedback(1),)
@@ -516,6 +536,39 @@ class TestCountCitationGaps:
         )
 
         assert count_citation_gaps(text, records).unknown_record_ids == 2
+
+    def test_a_loosely_formatted_line_with_a_real_id_cites_it(self):
+        records = (_feedback(1), _feedback(2))
+        text = (
+            "### Water\nRecords: Form-00001 and Form-00002\n\n"
+            "### Health\nRecords: `Form-00001` (clinic); Form-99999"
+        )
+
+        assert count_citation_gaps(text, records) == CitationGaps(0, 1)
+
+    def test_a_records_label_with_the_ids_below_it_cites_them(self):
+        records = (_feedback(1),)
+        text = "### Water\nText.\nRecords:\n- Form-00001\n1. Form-99999"
+
+        assert count_citation_gaps(text, records) == CitationGaps(0, 1)
+
+    def test_only_level_three_headings_start_a_point(self):
+        records = (_feedback(1),)
+        text = "## Analysis\n\n### Water\nText.\n#### Detail\nRecords: Form-00001"
+
+        assert count_citation_gaps(text, records) == CitationGaps(0, 0)
+
+    def test_placeholder_words_are_not_made_up_ids(self):
+        records = (_feedback(1),)
+        text = "### A\nRecords: none\n\n### B\nRecords: N/A\n\n### C\nRecords: -"
+
+        assert count_citation_gaps(text, records) == CitationGaps(3, 0)
+
+    def test_made_up_ids_before_the_first_point_are_counted(self):
+        records = (_feedback(1),)
+        text = "Overview.\nRecords: Form-99999\n\n### Water\nRecords: Form-00001"
+
+        assert count_citation_gaps(text, records) == CitationGaps(0, 1)
 
     def test_an_answer_without_headings_is_one_point(self):
         records = (_feedback(1),)

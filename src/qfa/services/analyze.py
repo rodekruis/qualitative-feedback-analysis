@@ -408,7 +408,8 @@ class AnalyzeService:
 
         Sent on the request's trace, next to the judge scores. Skipped outside
         an HTTP request or without an evaluator, like
-        :func:`~qfa.services.judge_scoring.record_judge_scores`.
+        :func:`~qfa.services.judge_scoring.record_judge_scores`. Runs inside
+        the request, so a failed send is logged and never fails the request.
         """
         ctx = current_call_context.get()
         logger.info(
@@ -420,12 +421,19 @@ class AnalyzeService:
         )
         if self._evaluator is None or ctx is None:
             return
-        for name, value in gaps._asdict().items():
-            self._evaluator.record_score(
-                trace_id=ctx.call_id.hex,
-                name=name,
-                value=value,
-                endpoint=ctx.operation,
+        try:
+            for name, value in gaps._asdict().items():
+                self._evaluator.record_score(
+                    trace_id=ctx.call_id.hex,
+                    name=name,
+                    value=value,
+                    endpoint=ctx.operation,
+                )
+        except Exception as exc:
+            logger.warning(
+                "Sending record citation counts failed: call_id=%s error_class=%s",
+                ctx.call_id,
+                type(exc).__name__,
             )
 
     async def _judge_single_pass(

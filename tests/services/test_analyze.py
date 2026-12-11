@@ -1138,6 +1138,24 @@ class TestCitationGapCounts:
             for record in caplog.records
         )
 
+    @pytest.mark.asyncio
+    async def test_a_failing_evaluator_does_not_fail_the_request(self, settings):
+        class _BrokenEvaluator(FakeEvaluationPort):
+            def record_score(self, *, trace_id, name, value, endpoint):
+                raise RuntimeError("langfuse down")
+
+        service = _build_analyze_service(
+            FakeLLMPort(responses=[_make_llm_response(structured="### A\nText.")]),
+            FakeAnonymizer(),
+            settings,
+            evaluator=_BrokenEvaluator(),
+        )
+
+        async with call_scope(TENANT_ID, Operation.ANALYZE, uuid4()):
+            result = await service.analyze_bulk(_make_request(), _future_deadline())
+
+        assert "### A" in result.result
+
 
 class TestAnalyzeAnonymizationOrdering:
     @pytest.mark.asyncio
