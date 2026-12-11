@@ -299,17 +299,30 @@ def test_langfuse_flow_requires_non_empty_request_id():
 
 @pytest.mark.parametrize("path", FLOWCHARTS, ids=lambda p: p.name)
 def test_flowchart_starts_with_background_timer(path):
-    """A 0-minute timer moves the flow off the record save into the worker."""
+    """A 0-minute timer moves the flow off the record save into the worker.
+
+    Only field updates (such as setting a ``queued`` status) may run before it.
+    """
     nodes = {node["id"]: node for node in _nodes(path)}
+
+    def successors(node_id):
+        return [
+            nodes[n["endId"]]
+            for n in nodes.values()
+            if n["type"] == "flow" and n["startId"] == node_id
+        ]
+
     starts = [n for n in nodes.values() if n["type"].startswith("eventStart")]
     assert starts
     for start in starts:
-        targets = [
-            nodes[n["endId"]]
-            for n in nodes.values()
-            if n["type"] == "flow" and n["startId"] == start["id"]
-        ]
-        assert [(t["type"], t["timerShift"]) for t in targets] == [
+        targets = successors(start["id"])
+        while len(targets) == 1 and targets[0]["type"] == "task":
+            assert all(
+                action["type"] == "updateEntity"
+                for action in targets[0].get("actionList", [])
+            ), f"{path.name}: task {targets[0]['id']} runs before the timer"
+            targets = successors(targets[0]["id"])
+        assert [(t["type"], t.get("timerShift")) for t in targets] == [
             ("eventIntermediateTimerCatch", 0)
         ], f"{path.name}: start event {start['id']} must lead to one 0-minute timer"
 

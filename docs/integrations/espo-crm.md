@@ -57,7 +57,7 @@ These settings are per EspoCRM instance; importing a flowchart does not set them
 For record-triggered flows, use flowchart exports with a 0-minute **Run in
 background** timer after the start event. The save returns before QFA finishes,
 so a running Espo daemon or cron is required to continue the flow. Until the
-worker picks it up, the status stays `requested` (Insight: `not_started`).
+worker picks it up, the status stays `requested` (Insight: `queued`).
 Verify the timer is present after import; older exports may not contain it.
 
 1. In **Administration > Job Settings**, enable **Jobs Run in Parallel**.
@@ -111,11 +111,11 @@ Other per-instance settings:
 Known Insight limits for `mode=single_pass` (measured on dev2, depend on text length):
 
 - above roughly 1,200–2,000 records, the request exceeds `LLM_MAX_TOTAL_TOKENS` and fails with 413;
-- at roughly 4,000 records (3,300 passed, 4,259 failed), collecting records runs out of memory at 512M. The worker crashes past the error boundary, so the Insight stays `not_started` with no error.
+- at roughly 4,000 records (3,300 passed, 4,259 failed), collecting records runs out of memory at 512M. The worker crashes past the error boundary, so the Insight stays `queued` with no error.
 
 ### Overdue work and recovery
 
-- Monitor requested or processing feedback operations and not-started or processing
+- Monitor requested or processing feedback operations and queued or processing
   insights, failed jobs, and scheduler health. Human review is a separate
   outcome and needs follow-up. Alerting for overdue work is tracked in
   [#485](https://github.com/rodekruis/qualitative-feedback-analysis/issues/485).
@@ -165,7 +165,9 @@ The `detect-sensitive` step copies `is_sensitive`, `explanation` and `confidence
 
 ### Insight saving flow
 
-The insight call tracks a single status field, `autoInsightStatus`, moving through the same `processing` → `completed` (or `failed`) states, alongside `autoInsightErrorCode` and `autoInsightErrorMessage` on failure.
+The insight call tracks a single status field, `autoInsightStatus`, moving through `queued` → `processing` → `completed` (or `failed`), alongside `autoInsightErrorCode` and `autoInsightErrorMessage` on failure. The flow sets `queued` on save, before the background timer.
+
+`queued` is an option of the `autoInsightStatus` entity field, not part of the flowchart export: add it by hand on each EspoCRM instance before importing the flowchart.
 
 ### Community meeting flow
 
