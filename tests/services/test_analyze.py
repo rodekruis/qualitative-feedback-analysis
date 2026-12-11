@@ -56,6 +56,12 @@ from .test_summarize import FakeAnonymizer, FakeEvaluationPort, FakeLLMPort
 TENANT_ID = "tenant-42"
 LLM_TIMEOUT = 30.0
 MAX_TOKENS = 10_000
+JUDGE_SCORE_NAMES = {"faithfulness", "coverage", "clarity", "quality_score"}
+
+
+def _judge_calls(evaluator: FakeEvaluationPort) -> list[dict]:
+    """The judge scores only, without the citation-gap counts (#429)."""
+    return [call for call in evaluator.calls if call["name"] in JUDGE_SCORE_NAMES]
 
 
 def _make_feedback_record(
@@ -903,7 +909,7 @@ class TestAnalyzeJudgeAfterResponse:
             result = await service.analyze_bulk(_make_request(), _future_deadline())
 
         assert "analysis ok" in result.result
-        assert evaluator.calls == []
+        assert _judge_calls(evaluator) == []
         judge_may_answer.set()
         await _drain(service)
         assert "quality_score" in {call["name"] for call in evaluator.calls}
@@ -1083,7 +1089,72 @@ class TestAnalyzeJudgeScores:
             await service.analyze_bulk(_make_request(), _future_deadline())
         await _drain(service)
 
-        assert evaluator.calls == []
+        assert _judge_calls(evaluator) == []
+
+
+class TestCitationGapCounts:
+    """Each answer's ``Records:`` format gaps are logged and sent (#429)."""
+
+    @pytest.mark.asyncio
+    async def test_counts_are_sent_on_the_request_trace(self, settings):
+        request_id = uuid4()
+        answer = "### Water\nQueues.\nRecords: Form-99999\n\n### Health\nClinics."
+        evaluator = FakeEvaluationPort()
+        service = _build_analyze_service(
+            FakeLLMPort(responses=[_make_llm_response(structured=answer)]),
+            FakeAnonymizer(),
+            settings,
+            evaluator=evaluator,
+        )
+
+        async with call_scope(TENANT_ID, Operation.ANALYZE, request_id):
+            result = await service.analyze_bulk(_make_request(), _future_deadline())
+
+        sent = {
+            call["name"]: call
+            for call in evaluator.calls
+            if call["name"] not in JUDGE_SCORE_NAMES
+        }
+        assert {name: call["value"] for name, call in sent.items()} == {
+            "points_without_records": 2,
+            "unknown_record_ids": 1,
+        }
+        assert all(call["trace_id"] == request_id.hex for call in sent.values())
+        assert "**Records:** no matching records." in result.result
+
+    @pytest.mark.asyncio
+    async def test_counts_are_logged(self, settings, caplog):
+        service = _build_analyze_service(
+            FakeLLMPort(responses=[_make_llm_response(structured="### A\nText.")]),
+            FakeAnonymizer(),
+            settings,
+        )
+
+        with caplog.at_level(logging.INFO, logger="qfa.services.analyze"):
+            await service.analyze_bulk(_make_request(), _future_deadline())
+
+        assert any(
+            "points_without_records=1 unknown_record_ids=0" in record.getMessage()
+            for record in caplog.records
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_failing_evaluator_does_not_fail_the_request(self, settings):
+        class _BrokenEvaluator(FakeEvaluationPort):
+            def record_score(self, *, trace_id, name, value, endpoint):
+                raise RuntimeError("langfuse down")
+
+        service = _build_analyze_service(
+            FakeLLMPort(responses=[_make_llm_response(structured="### A\nText.")]),
+            FakeAnonymizer(),
+            settings,
+            evaluator=_BrokenEvaluator(),
+        )
+
+        async with call_scope(TENANT_ID, Operation.ANALYZE, uuid4()):
+            result = await service.analyze_bulk(_make_request(), _future_deadline())
+
+        assert "### A" in result.result
 
 
 class TestAnalyzeAnonymizationOrdering:

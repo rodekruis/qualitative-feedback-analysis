@@ -205,6 +205,9 @@ This is presentational only — it rewrites the already-generated `analysis`/`su
 | More than 5 ids | The line becomes `**Records:** 46 records. *See "Records per point" at the end.*`. The linked ids go in a `#### <point title> (46 records)` block under `### Records per point`, after a `---` rule. |
 | Both record types | One list for both. The count reads `40 feedback records, 6 community meetings`, and each link uses the base URL of its own type. |
 | An id that is not in the request | Stays plain text. The count shows it as `unmatched`. |
+| No id on a `Records:` line is in the request | The line becomes `**Records:** no matching records.` The service rewrites only lines labelled `Records`, so a line such as `Location: Lisbon` stays. A `Records:` label with nothing after it also stays. |
+
+The service counts two format gaps in each answer: points with no `Records:` line that cites a request record, and ids that match no request record. It logs both counts and sends them to Langfuse (see [observability](../operations/observability.md#live-judge-scores-langfuse)). The response does not change. The service does not retry when the format breaks.
 
 - The word `Records`, the counts and the section title stay in English in every output language.
 - Plain Markdown only. EspoCRM shows raw HTML in a Text field as text, so there is no `<details>` fold, and EspoCRM headings have no anchors to link to.

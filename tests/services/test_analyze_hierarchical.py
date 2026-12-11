@@ -352,11 +352,16 @@ async def test_hierarchical_sends_one_set_of_scores_per_chunk():
         await service.analyze_hierarchical(request, deadline, anonymize=True)
 
     # More than one chunk's worth of scores (each chunk sends 4), and every
-    # chunk sent a complete set — never a partial one.
-    assert len(evaluator.calls) > 4
-    assert len(evaluator.calls) % 4 == 0
-    names_sent = {call["name"] for call in evaluator.calls}
+    # chunk sent a complete set — never a partial one. The two citation-gap
+    # counts (#429) are sent once for the whole answer.
+    gap_names = {"points_without_records", "unknown_record_ids"}
+    judge_calls = [c for c in evaluator.calls if c["name"] not in gap_names]
+    gap_calls = [c for c in evaluator.calls if c["name"] in gap_names]
+    assert len(judge_calls) > 4
+    assert len(judge_calls) % 4 == 0
+    names_sent = {call["name"] for call in judge_calls}
     assert names_sent == {"faithfulness", "coverage", "clarity", "quality_score"}
+    assert sorted(call["name"] for call in gap_calls) == sorted(gap_names)
     assert all(call["trace_id"] == request_id.hex for call in evaluator.calls)
 
 
