@@ -188,7 +188,7 @@ These CSV files serve as the versioning mechanism: whenever a flowchart is updat
 
 > **Version requirement:** Dynamic API URL selection requires EspoCRM **9.2.3 or higher**. On older versions `QFA_API_BASE_URL` cannot be read from App Secrets at runtime and the URL must be hard-coded in the flowchart. Always upgrade to the latest supported version.
 
-Instances with different entity or field names use adapted copies of these flowcharts; see [Using QFA flowcharts on other EspoCRM instances](espo-crm-other-instances.md).
+The repository CSVs have fixed, instance-independent IDs. Use them for unadapted installs. For instance-specific copies and their suffixed IDs, see [Using QFA flowcharts on other EspoCRM instances](espo-crm-other-instances.md).
 
 ### Exporting a flowchart
 
@@ -196,16 +196,25 @@ Instances with different entity or field names use adapted copies of these flowc
 2. Open the folder containing the flowchart you want to export.
 3. Select the flowchart and choose **Actions → Export**.
 4. Select **CSV format** and check **Export all fields**.
-5. Commit the downloaded file to `scripts/espo_crm/flowcharts/`.
+5. For a repository update, keep the canonical `id` already in the source CSV. Do not commit an instance-specific export.
 
 ### Importing a flowchart
 
 1. In EspoCRM, go to **Import** and select **Flowcharts**.
 2. Upload the CSV file from `scripts/espo_crm/flowcharts/`.
-3. Under **What to do?**, select **Create & Update** if the flowchart already exists, or **Create Only** for a fresh environment.
-4. Click **Next**, then **Run Import**.
+3. Use **Create & Update** only if the CSV `id` matches the intended record; map `id` to ID and match by it, not by name. If the ID has changed, follow the cutover below. For a first install, use **Create Only**.
+4. Run the import and confirm the result: an update should not create a flowchart.
 
 <img src="../assets/import_flowchart.png" alt="Import of Flowchart in EspoCRM" width="800"/>
+
+### Changing a flowchart ID
+
+The first import with a new ID (including the move from old generated IDs to canonical repository IDs) creates a separate flowchart. Use this one-time cutover rather than trying to overwrite the old record:
+
+1. Export the old flowchart and record whether it was active. Import a copy of the new CSV with `isActive` set to `0`, using **Create Only**.
+2. Deactivate the old flowchart and wait for its running processes to finish. Pause incoming work or track records saved during the cutover.
+3. Test the new flowchart on synthetic records before enabling it for normal use. Restore the intended active state and check any links or automation references to the old ID.
+4. Keep the old copy inactive until the new one is accepted. For rollback, deactivate the new copy, let its processes finish, and restore the old active state. Never run both copies at once.
 
 ## Display output
 
