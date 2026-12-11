@@ -33,6 +33,6 @@ repos:
   # never see. (v0.0.34's hook script itself is broken — it passes
   # --ignore-active-virtual-env, a flag ty 0.0.34's CLI doesn't support —
   # so 0.0.75 is the oldest usable pairing.)
-  rev: v0.0.75
+  rev: v1.3.0
   hooks:
     - id: ty
