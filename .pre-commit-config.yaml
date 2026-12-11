@@ -1,13 +1,5 @@
 minimum_pre_commit_version: "3.0"
 repos:
-- repo: https://github.com/charliermarsh/ruff-pre-commit
-  # Ruff version.
-  rev: 'v0.14.10'
-  hooks:
-  - id: ruff
-    args: [--fix, --exit-non-zero-on-fix]
-    types_or: [python, pyi]
-  - id: ruff-format
 - repo: https://github.com/adrienverge/yamllint.git
   rev: v1.35.1
   hooks:
@@ -19,20 +11,27 @@ repos:
   hooks:
   - id: nbstripout
     files: \.ipynb$
+# ruff and ty run through uv, so they use the versions in uv.lock, like CI.
 - repo: local
   hooks:
+  - id: ruff
+    name: ruff
+    entry: uv run ruff check --fix --exit-non-zero-on-fix
+    language: system
+    types_or: [python, pyi]
+  - id: ruff-format
+    name: ruff format
+    entry: uv run ruff format
+    language: system
+    types_or: [python, pyi]
+  - id: ty
+    name: ty
+    entry: uv run ty check
+    language: system
+    types_or: [python, pyi]
+    pass_filenames: false
   - id: lint_imports
     name: "Lint imports"
     entry: "uv run lint-imports"  # Adapt with custom arguments, if need be.
     language: system
     pass_filenames: false
-- repo: https://github.com/astral-sh/ty-pre-commit
-  # Keep in sync with the ty pin in pyproject.toml's dev dependencies —
-  # ty adds new rules frequently, and a mismatched pre-commit rev flags
-  # diagnostics `make ty` / CI (which use the pyproject-pinned version)
-  # never see. (v0.0.34's hook script itself is broken — it passes
-  # --ignore-active-virtual-env, a flag ty 0.0.34's CLI doesn't support —
-  # so 0.0.75 is the oldest usable pairing.)
-  rev: v0.0.75
-  hooks:
-    - id: ty

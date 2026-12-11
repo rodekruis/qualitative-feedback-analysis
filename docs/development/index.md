@@ -47,7 +47,9 @@ make pre_commit               # runs all hooks on all files
 uv run pre-commit run         # runs hooks on staged files only
 ```
 
-The configured hooks are in `.pre-commit-config.yaml`: ruff (lint + format), yamllint, nbstripout for notebooks, `ty` type-checking, and `lint-imports` for the hexagonal layer contracts.
+The configured hooks are in `.pre-commit-config.yaml`: ruff (lint + format), yamllint, nbstripout for notebooks, `ty` type-checking, and `lint-imports` for the hexagonal layer contracts. ruff and ty run through `uv run`, so they use the versions in `uv.lock`, like CI.
+
+You need uv 0.13.14 or later. `required-version` in `pyproject.toml` sets this minimum, and uv stops with an error on an older version. CI and the `Dockerfile` pin uv 0.13.14 exactly. If you change the uv version, change all three places in the same PR.
 
 ## 4. Verify the setup
 
