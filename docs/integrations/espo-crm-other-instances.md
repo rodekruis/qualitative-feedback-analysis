@@ -97,6 +97,16 @@ Without console access, read the same information from **Administration → Enti
 - **Administration → App Secrets**: check the [required names for each enabled flow](espo-crm.md#authentication) and the intended environment locally. Never paste values into the chat. MCP may block App Secrets and mask HTTP headers; do not copy masked headers into CSVs.
 - **Administration → Scheduled Jobs**: check the runner. If MCP blocks this screen's data, a synthetic save that completes after the zero-delay timer demonstrates that the worker ran, not that its schedule is correctly configured.
 
+## Field configuration handover
+
+For every onboarding and upgrade, give the admin a list by entity: **already configured**, **change existing** or **add**. For each addition or change, include:
+
+- Internal name, display label and copy-ready tooltip text.
+- Current and proposed type, default, required, read-only, read-only after creation and audit settings. Include relevant limits, array storage, enum keys, labels and colours, or link target and direction.
+- Visibility and conditional requirements, suggested layout panel and position, and a form check. For example, verify that a meeting-only Insight can be saved without feedback.
+
+Separate activation blockers from optional improvements. Mark unverified settings and distinguish observed values from recommendations. Confirm local defaults with the admin rather than copying them from another instance.
+
 ## Delivery format
 
 Keep the repository CSVs separate. Deliver **one combined UTF-8 CSV per instance and import mode**, with one header and one row per flowchart. Never mix new flows and updates: they need different columns and import settings.
@@ -111,10 +121,10 @@ Keep the repository CSVs separate. Deliver **one combined UTF-8 CSV per instance
 2. [Check prerequisites](#check-prerequisites) with the admin.
 3. Read the schema ([MCP](#first-choice-the-510-mcp-extension) or [manual](#fallback-manual-extract)) for the entities in scope.
 4. Check each enabled flow's inputs, outputs, error fields and links. Include `human_review_required` on feedback status fields and `queued` on `autoInsightStatus`. Coding needs many-to-one links from feedback to shared codes. Keep `autoSensitive` separate from the human-managed `sensitive` flag.
-5. The admin adds what is missing; repeat steps 3–4 until nothing is.
+5. Give the admin the [field configuration handover](#field-configuration-handover). Recheck changes until the required settings are in place.
 6. The agent adapts **all** in-scope flowcharts from the latest `main`: suffixed `id`, `isActive` `0`, and Description as above. Check that the IDs are not already in use before importing. Keep the source logic unchanged apart from documented adaptations.
 7. In **Import → Flowcharts**, preview the [combined CSV](#delivery-format) with **Create Only**. Map `id` to ID. Verify each target, diagram, Description and inactive flag. Run once and check one creation per flowchart (four for the full set), no errors and no updates.
-8. Open each imported diagram. Check the ID in its URL, its start events and background timer. Confirm the Description mapping survived. Temporarily activate only the flows under test with normal traffic paused. Run the checks below. On failure deactivate the test copies and restore the previous state.
+8. Open each imported diagram. Check its ID, start events, background timer and Description mapping. Compare **all active flows** on the same entity and trigger, including test copies with different names or IDs. Resolve overlapping actions with the owner before testing; leave unrelated automation alone. Pause normal traffic and temporarily activate only the flows under test. On failure deactivate the test copies and restore the previous state.
 9. Enable only the accepted flows. Export all fields, verify the IDs and mappings, and save the export privately. For an update rehearsal, follow the upgrade steps with the same IDs; expect one update per flow and zero creations.
 10. Deactivate the dedicated onboarding API user when finished.
 
@@ -134,7 +144,7 @@ Use a unique test label and keep the generated record IDs for verification and c
 1. Export the instance's current flowcharts and save them in the instance folder. This is the agent's input and the rollback.
 2. Give the agent the export and the target commit on `main`.
 3. The agent reads the mapping from the Descriptions and lists what changed on `main` since `sourceCommit`, including new fields, options or secrets.
-4. Recheck only what step 3 flagged, with the MCP or by hand.
+4. Recheck what step 3 flagged, with the MCP or by hand. Include the [field configuration handover](#field-configuration-handover) for any schema changes.
 5. The agent rebuilds the *previous* `sourceCommit` with the mapping and compares its target entity and diagram with the export. Review any differences before applying the upgrade.
 6. The agent rebuilds each flowchart from the repository flowchart identified by `sourceFlowId`, using the actual `id` and name from the instance export. For older Descriptions, confirm the source CSV and record its canonical ID as `sourceFlowId`. Update the source revision, schema check date and change log. Leave `isActive`, owner, teams and category out of update CSVs to preserve their values.
 7. Record which flowcharts are active, then deactivate those being updated. Wait for their running processes to finish; deactivation is not a way to cancel them. Pause incoming work during the maintenance window or track records that need processing afterwards.
