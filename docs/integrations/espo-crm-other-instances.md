@@ -4,6 +4,11 @@ Some instances (for example a National Society's CFM) store feedback in an entit
 
 The source flowcharts and their import steps are described in [EspoCRM integration → Flowcharts](espo-crm.md#flowcharts).
 
+## Choose the instance role first
+
+- **Authoring (Dev2):** keep the existing repository flows and their live IDs. Compare the target, start events and diagram elements by ID with `main`. Review formula or routing differences before exporting. Run the [synthetic checks](#synthetic-checks) on the existing flows with permission. Do not import suffixed copies or switch off the originals. This tests runtime behaviour, not CSV import.
+- **Destination:** follow [Onboarding an instance](#onboarding-an-instance) for a first install. If the same automation already exists, [upgrade it](#upgrading-after-main-changes) or [change its ID](espo-crm.md#changing-a-flowchart-id) instead. Check active triggers, not just IDs, to avoid duplicate calls.
+
 ## Fixed identifiers
 
 Repository CSVs have canonical IDs with no instance suffix. For a new adapted copy, append a stable two-character instance code using lowercase letters or digits. Use `ug`, for example, and choose a different code for a separate instance, even within the same country. These IDs fit [EspoCRM's default 17-character ID column](https://docs.espocrm.com/development/metadata/app-record-id/#length). The instance ID also appears in its flowchart URL, for example `#BpmnFlowchart/view/qfafeedbacksaveug`.
@@ -39,7 +44,7 @@ Each adapted flowchart's Description has three parts, in this order:
      "fields": {"CFeedbackData.feedbackDescription": "feedbackdescription"},
      "features": {"summarize": true, "sensitivity": true, "coding": true},
      "deviations": ["no daily schedule"],
-     "appSecrets": ["QFA_API_BASE_URL", "QFA_API_KEY"]
+     "appSecrets": ["QFA_API_BASE_URL", "QFA_API_KEY", "QFA_SENSITIVE_CONFIDENCE_THRESHOLD", "QFA_CODING_WEIGHTED_THRESHOLD", "QFA_CODING_DEEPEST_THRESHOLD"]
    }
    ```
 
@@ -50,18 +55,18 @@ The schema mapping is shared across flowcharts of one instance; the IDs and sour
 
 ## Reading the schema
 
-The agent only needs names, types, links and the options of the `auto*` status fields, never records.
+Mapping needs field names, types, links and status options, not case records. Runtime tests require separate approval and access to synthetic records only.
 
 ### First choice: the 510 MCP extension
 
-Install the `Mcp510` extension from `rodekruis/510DataArchitecture` on the instance (0.2.24 is the last version for EspoCRM below 10.1.1) and connect it in VS Code with a dedicated API user. That version only exposes `get_versions` and `get_metadata`.
+Connect a compatible `Mcp510` extension from `rodekruis/510DataArchitecture` in VS Code. Check the tools actually exposed, not just the version. Use only `get_versions` and `get_metadata` for mapping.
 
 - Give the API user a role without access to any entity.
 - Ask only for the keys you need, for example `entityDefs.DehCase.fields` and `entityDefs.DehCase.links`. Do not fetch the full metadata, formulas or translations.
-- Check the tool list on every connect. Newer versions add record, log and file tools; do not enable those for this work.
+- Do not use record, file, log or write tools to discover the schema. An MCP automation write is not a CSV import and may deactivate a live flow.
 - Deactivate the API user (or rotate its key) when onboarding or an upgrade is done.
 
-Why this is acceptable: metadata is sent to the AI model provider without being reviewed first, and enum options, labels, defaults or formulas *can* contain names. The instance already sends feedback text to an LLM through QFA, so its schema is a small extra exposure, and the limits above keep it to structure only. If an instance's schema is known to contain personal data in those places, use the manual fallback.
+Metadata goes to the agent's model provider. QFA use alone does not grant permission to share it. If labels, options or defaults could contain personal data, review a manual extract before sharing it.
 
 ### Fallback: manual extract
 
@@ -79,32 +84,42 @@ Espo.Ajax.getRequest('Metadata').then(m => {
     };
   };
   copy(JSON.stringify(Object.fromEntries(
-    ['DehCase', 'CCodingLevel1', 'CCodingLevel2', 'CCodingLevel3'].map(e => [e, pick(e)])), null, 2));
+    ['CFeedbackData', 'CInsight', 'CCommunityMeetingData',
+      'CCodingLevel1', 'CCodingLevel2', 'CCodingLevel3'].map(e => [e, pick(e)])), null, 2));
 });
 ```
 
 Without console access, read the same information from **Administration → Entity Manager → entity → Fields / Relationships**.
 
-### Always checked by hand
+### Check prerequisites
 
-Neither method shows these:
-
-- **Administration → App Secrets**: the names the flowcharts need exist.
-- **Administration → Extensions**: Advanced Pack and the QFA extensions the flowcharts use are installed.
-- **Administration → Scheduled Jobs**: jobs run; the zero-delay timer in the flowcharts needs cron or the daemon.
+- **Administration → Extensions** or `get_versions`: check Advanced Pack. Verify the required schema even if fields were created manually rather than installed by an extension.
+- **Administration → App Secrets**: check the [required names for each enabled flow](espo-crm.md#authentication) and the intended environment locally. Never paste values into the chat. MCP may block App Secrets and mask HTTP headers; do not copy masked headers into CSVs.
+- **Administration → Scheduled Jobs**: check the runner. If MCP blocks this screen's data, a synthetic save that completes after the zero-delay timer demonstrates that the worker ran, not that its schedule is correctly configured.
 
 ## Onboarding an instance
 
 1. Agree with the instance owner on an instance code, the flowcharts and target entities, and which features are in scope.
-2. Check the items in [Always checked by hand](#always-checked-by-hand).
+2. [Check prerequisites](#check-prerequisites) with the admin.
 3. Read the schema ([MCP](#first-choice-the-510-mcp-extension) or [manual](#fallback-manual-extract)) for the entities in scope.
-4. The agent drafts the mapping and lists what is missing: fields, status options (including `human_review_required`), link types, secrets. Coding links must be many-to-one from the feedback entity, so many records can share a code. AI results go only to the `auto*` fields, never to human-managed fields such as `sensitive`.
+4. Check each enabled flow's inputs, outputs, error fields and links. Include `human_review_required` on feedback status fields and `queued` on `autoInsightStatus`. Coding needs many-to-one links from feedback to shared codes. Keep `autoSensitive` separate from the human-managed `sensitive` flag.
 5. The admin adds what is missing; repeat steps 3–4 until nothing is.
 6. The agent adapts **all** in-scope flowcharts from the latest `main`: suffixed `id`, `isActive` `0`, and Description as above. Check that the IDs are not already in use before importing. Keep the source logic unchanged apart from documented adaptations.
-7. Import with **Create Only**.
-8. Test with synthetic records only: every branch, including the error and human-review paths.
-9. Activate the flowcharts, export them, and save the export in the instance folder.
-10. Deactivate the MCP API user.
+7. In **Import → Flowcharts**, preview each CSV with **Create Only**. Map `id` to ID. Verify the target, diagram, Description and inactive flag. Omit source owners, teams and categories. Run the import and check one creation per CSV, no errors, and no updates.
+8. Open each imported diagram. Check the ID in its URL, its start events and background timer. Confirm the Description mapping survived. Temporarily activate only the flows under test with normal traffic paused. Run the checks below. On failure deactivate the test copies and restore the previous state.
+9. Enable only the accepted flows. Export all fields, verify the IDs and mappings, and save the export privately. For an update rehearsal, follow the upgrade steps with the same IDs; expect one update per flow and zero creations.
+10. Deactivate the dedicated onboarding API user when finished.
+
+## Synthetic checks
+
+Use a unique test label and keep the generated record IDs for verification and cleanup. Never select all feedback. Wait for background jobs and check outputs as well as process status.
+
+| Flow | Test and expected result |
+|---|---|
+| Feedback | Request summary, sensitivity and coding on a synthetic comment. Check title, summary, sensitivity and coding or review status. On empty feedback request only sensitivity: expect `human_review_required`, with other operations still `not_requested`. |
+| Meeting | Request a summary of synthetic meeting notes. Check the generated title and summary. |
+| Insight | Link only the new test records. Try feedback-only analysis, meeting-only summary and mixed summary. Check feedback/meeting counts `1/0`, `0/1`, `1/1`, output, request ID and cited links. A summary linked only to blank feedback should fail with `422` and counts `0/0`. |
+| Rating | Rate a completed test insight. Check the rating process and error fields, then verify `user_quality_score` on the matching trace in the intended Langfuse project. A finished process alone does not prove delivery. |
 
 ## Upgrading after `main` changes
 
