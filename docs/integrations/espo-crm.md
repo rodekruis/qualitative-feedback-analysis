@@ -201,7 +201,7 @@ The repository CSVs have fixed, instance-independent IDs. Use them for unadapted
 ### Importing a flowchart
 
 1. In EspoCRM, go to **Import** and select **Flowcharts**.
-2. Upload the CSV file from `scripts/espo_crm/flowcharts/`.
+2. Upload the [combined delivery CSV](espo-crm-other-instances.md#delivery-format) for the instance. The source files in `scripts/espo_crm/flowcharts/` stay separate.
 3. Use **Create & Update** only if the CSV `id` matches the intended record; map `id` to ID and match by it, not by name. If the ID has changed, follow the cutover below. For a first install, use **Create Only**.
 4. Run the import and confirm the result: an update should not create a flowchart.
 

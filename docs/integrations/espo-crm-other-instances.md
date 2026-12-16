@@ -97,6 +97,14 @@ Without console access, read the same information from **Administration → Enti
 - **Administration → App Secrets**: check the [required names for each enabled flow](espo-crm.md#authentication) and the intended environment locally. Never paste values into the chat. MCP may block App Secrets and mask HTTP headers; do not copy masked headers into CSVs.
 - **Administration → Scheduled Jobs**: check the runner. If MCP blocks this screen's data, a synthetic save that completes after the zero-delay timer demonstrates that the worker ran, not that its schedule is correctly configured.
 
+## Delivery format
+
+Keep the repository CSVs separate. Deliver **one combined UTF-8 CSV per instance and import mode**, with one header and one row per flowchart. Never mix new flows and updates: they need different columns and import settings.
+
+- New flows: `id,name,description,targetType,data,isActive,eventStartIdList,eventStartAllIdList`. Set `isActive` to `0` on every row.
+- Updates: use the same columns except `isActive`. Omit ownership, team, category and audit columns in both modes.
+- Use a CSV writer, not line concatenation. Read the file back and check the expected row count, unique IDs, Description mappings, JSON diagrams and start events. If an import partly succeeds, reconcile the results by ID and retry only missing or failed rows.
+
 ## Onboarding an instance
 
 1. Agree with the instance owner on an instance code, the flowcharts and target entities, and which features are in scope.
@@ -105,7 +113,7 @@ Without console access, read the same information from **Administration → Enti
 4. Check each enabled flow's inputs, outputs, error fields and links. Include `human_review_required` on feedback status fields and `queued` on `autoInsightStatus`. Coding needs many-to-one links from feedback to shared codes. Keep `autoSensitive` separate from the human-managed `sensitive` flag.
 5. The admin adds what is missing; repeat steps 3–4 until nothing is.
 6. The agent adapts **all** in-scope flowcharts from the latest `main`: suffixed `id`, `isActive` `0`, and Description as above. Check that the IDs are not already in use before importing. Keep the source logic unchanged apart from documented adaptations.
-7. In **Import → Flowcharts**, preview each CSV with **Create Only**. Map `id` to ID. Verify the target, diagram, Description and inactive flag. Omit source owners, teams and categories. Run the import and check one creation per CSV, no errors, and no updates.
+7. In **Import → Flowcharts**, preview the [combined CSV](#delivery-format) with **Create Only**. Map `id` to ID. Verify each target, diagram, Description and inactive flag. Run once and check one creation per flowchart (four for the full set), no errors and no updates.
 8. Open each imported diagram. Check the ID in its URL, its start events and background timer. Confirm the Description mapping survived. Temporarily activate only the flows under test with normal traffic paused. Run the checks below. On failure deactivate the test copies and restore the previous state.
 9. Enable only the accepted flows. Export all fields, verify the IDs and mappings, and save the export privately. For an update rehearsal, follow the upgrade steps with the same IDs; expect one update per flow and zero creations.
 10. Deactivate the dedicated onboarding API user when finished.
@@ -130,7 +138,7 @@ Use a unique test label and keep the generated record IDs for verification and c
 5. The agent rebuilds the *previous* `sourceCommit` with the mapping and compares its target entity and diagram with the export. Review any differences before applying the upgrade.
 6. The agent rebuilds each flowchart from the repository flowchart identified by `sourceFlowId`, using the actual `id` and name from the instance export. For older Descriptions, confirm the source CSV and record its canonical ID as `sourceFlowId`. Update the source revision, schema check date and change log. Leave `isActive`, owner, teams and category out of update CSVs to preserve their values.
 7. Record which flowcharts are active, then deactivate those being updated. Wait for their running processes to finish; deactivation is not a way to cancel them. Pause incoming work during the maintenance window or track records that need processing afterwards.
-8. Confirm the CSV IDs match the intended records, then import with **Create & Update**, matching by ID, not by name. Check that the import updated records without creating any. Temporarily activate only the flowcharts needed for controlled synthetic tests, check the error and human-review paths, then restore the recorded active states. Check for duplicate active versions and records missed during maintenance, and save the new export.
+8. Confirm the [combined update CSV](#delivery-format) IDs match the intended records, then import once with **Create & Update**, matching by ID, not by name. Expect one update per row, no creations and no errors. Temporarily activate only the flowcharts needed for controlled synthetic tests, check the error and human-review paths, then restore the recorded active states. Check for duplicate active versions and records missed during maintenance, and save the new export.
 
 To roll back, deactivate the affected flowcharts, wait for running processes to finish, import the export from step 1 with **Create & Update**, and restore the recorded active states.
 
