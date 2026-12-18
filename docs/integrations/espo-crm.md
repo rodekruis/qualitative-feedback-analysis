@@ -130,6 +130,10 @@ Known Insight limits for `mode=single_pass` (measured on dev2, depend on text le
   blind retries, which can duplicate work. Use Espo's
   [process controls](https://docs.espocrm.com/administration/bpm/#manipulating)
   after assessing side effects.
+- If Espo reports that a process for a flowchart is already running, check for
+  an active process on that record first. A repeat save while its earlier run
+  is still in progress can produce this message; it does not by itself mean a
+  duplicate flowchart is enabled.
 - A boundary timer or gateway inside the same locked root process also depends
   on the BPM scheduler, so it is not a reliable substitute for independent
   monitoring. Do not shorten the stale-lock period without testing long-running
