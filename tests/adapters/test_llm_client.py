@@ -489,6 +489,53 @@ class TestLiteLLMClientLangfuseSpan:
         assert result.structured.summary == "Structured summary."
 
 
+class TestLiteLLMClientTokenLimitSpan:
+    """``record_token_limit_exceeded`` traces a rejection that made no call."""
+
+    @pytest.mark.asyncio
+    async def test_span_joins_the_request_trace_with_the_estimate_and_limit(self):
+        from uuid import uuid4
+
+        from qfa.domain.usage_models import Operation
+        from qfa.services.call_context import call_scope
+
+        call_id = uuid4()
+        client, exporter = _client_with_span_capture()
+        async with call_scope(TENANT_ID, Operation.SUMMARIZE_AGGREGATE, call_id):
+            client.record_token_limit_exceeded(estimated_tokens=11, limit=10)
+
+        [span] = exporter.get_finished_spans()
+        assert span.name == "summarize_aggregate:token_limit_exceeded"
+        assert span.context.trace_id == call_id.int
+        assert span.status.status_code == StatusCode.ERROR
+        attrs = span.attributes or {}
+        assert attrs["langfuse.observation.type"] == "event"
+        assert attrs["langfuse.observation.level"] == "ERROR"
+        assert attrs["langfuse.observation.status_message"] == (
+            "Estimated tokens (11) exceed limit (10)"
+        )
+        assert json.loads(attrs["langfuse.observation.metadata"]) == {
+            "estimated_tokens": 11,
+            "limit": 10,
+        }
+        assert attrs["langfuse.user.id"] == TENANT_ID
+        assert json.loads(attrs["langfuse.trace.tags"]) == [
+            Operation.SUMMARIZE_AGGREGATE
+        ]
+        assert "deployed_version" in json.loads(attrs["langfuse.trace.metadata"])
+
+    def test_span_outside_a_call_scope_has_no_tenant_or_tags(self):
+        client, exporter = _client_with_span_capture()
+
+        client.record_token_limit_exceeded(estimated_tokens=11, limit=10)
+
+        [span] = exporter.get_finished_spans()
+        assert span.name == "llm_call:token_limit_exceeded"
+        attrs = span.attributes or {}
+        assert "langfuse.user.id" not in attrs
+        assert "langfuse.trace.tags" not in attrs
+
+
 class TestLiteLLMClientPromptSpan:
     """The prompt-linking span attributes ``complete`` can add (#398)."""
 

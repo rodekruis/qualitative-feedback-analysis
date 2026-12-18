@@ -107,6 +107,12 @@ class TrackingLLMAdapter(LLMPort):
             raise outcome
         return outcome
 
+    def record_token_limit_exceeded(self, *, estimated_tokens: int, limit: int) -> None:
+        """Forward to the inner port. No usage record: no provider call was made."""
+        self._inner.record_token_limit_exceeded(
+            estimated_tokens=estimated_tokens, limit=limit
+        )
+
     @retry(
         retry=retry_if_exception_type((OperationalError, InterfaceError)),
         wait=wait_exponential(multiplier=0.05, min=0.05, max=0.5),

@@ -250,6 +250,15 @@ Each span carries these attributes:
 
 A judge call is marked apart from the generation call it grades. This covers the leaf judges of hierarchical analysis, and the per-record and per-level judges in `summarize` and `coding`. Its span name gets a `:judge` suffix, for example `summarize:judge`, and its tags gain a `"judge"` entry. `qfa.services.call_context.judge_call` sets this. Every current judge call site wraps itself in it. A generation call's name and tags stay exactly as they were before this marker existed.
 
+A request over `LLM_MAX_TOTAL_TOKENS` fails with 413 before any LLM call, so it has no generation span. `LLMCallExecutor.check_token_limit` calls `LLMPort.record_token_limit_exceeded` before it raises, and `LiteLLMClient` emits one span for the rejection:
+
+- name `<operation>:token_limit_exceeded`, in the trace of the request
+- `langfuse.observation.type` `event` and `langfuse.observation.level` `ERROR`
+- `langfuse.observation.metadata` with `estimated_tokens` and `limit` (JSON)
+- the same tenant, tags and trace metadata as a generation span
+
+This covers every service that uses the executor: analyze, summarize and assign-codes. The rejection makes no `llm_calls` row, because no provider call was made.
+
 The span's own start and end time carry the latency. Langfuse needs no separate attribute for it. No attribute ever carries the prompt or completion text. `langfuse.observation.input` and `langfuse.observation.output` are the only attributes that carry that text, and this integration never sets either one.
 
 ## Azure Monitor

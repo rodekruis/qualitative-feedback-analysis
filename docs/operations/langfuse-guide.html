@@ -167,7 +167,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
 <section aria-labelledby="flow-h">
   <div class="eyebrow">How data gets there</div>
   <h2 id="flow-h">Four things go to Langfuse</h2>
-  <p class="prose">A request comes in from a calling system, for example EspoCRM. QFA calls the language model one or more times. After each call, QFA sends a short record to Langfuse. When a check by a second model runs, QFA also sends its scores. At startup, QFA sends a copy of its instructions to the model. When a person rates a result in EspoCRM, EspoCRM sends that rating.</p>
+  <p class="prose">A request comes in from a calling system, for example EspoCRM. QFA calls the language model one or more times. After each call, QFA sends a short record to Langfuse. If a request is too large for the model, QFA makes no call and sends a record of the rejection. When a check by a second model runs, QFA also sends its scores. At startup, QFA sends a copy of its instructions to the model. When a person rates a result in EspoCRM, EspoCRM sends that rating.</p>
   <div class="figure">
     <svg viewBox="0 0 900 300" role="img" aria-label="A calling system sends a request to the QFA service. QFA calls the language model. QFA sends call records, quality scores and prompt versions to Langfuse.">
       <defs>
@@ -217,7 +217,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
   <h2 id="terms-h">The Langfuse vocabulary</h2>
   <dl class="terms">
     <div><dt>Trace</dt><dd>One request to QFA. Its ID is the same as the request ID that the caller receives.</dd></div>
-    <div><dt>Observation</dt><dd>One step inside a trace. In QFA, every observation is one call to the model.</dd></div>
+    <div><dt>Observation</dt><dd>One step inside a trace. In QFA, an observation is one call to the model, or one rejected request.</dd></div>
     <div><dt>Generation</dt><dd>The Langfuse type for an observation that is a model call.</dd></div>
     <div><dt>Token</dt><dd>A piece of text, about three quarters of a word. Models charge per token.</dd></div>
     <div><dt>Score</dt><dd>A number from 0 to 1 for the quality of a result, from a person or a second model.</dd></div>
@@ -269,7 +269,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
       </div>
     </div>
   </div>
-  <p class="caption">The selected call is the one that combines the three parts. A name that ends in <code>:judge</code> is the quality check.</p>
+  <p class="caption">The selected call is the one that combines the three parts. A name that ends in <code>:judge</code> is the quality check. A name that ends in <code>:token_limit_exceeded</code> is a request that was too large: it has the level ERROR and the estimated and maximum number of tokens in its metadata.</p>
 </section>
 
 <section aria-labelledby="where-h">
@@ -281,6 +281,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
       <thead><tr><th>You want to know</th><th>Go to</th><th>What you see</th></tr></thead>
       <tbody>
         <tr><td>What happened in one request</td><td>Tracing, then Traces</td><td>Search by request ID. Each trace shows its calls, time, cost and scores.</td></tr>
+        <tr><td>Why a request failed as too large (error 413)</td><td>Tracing, then Observations</td><td>Filter on level ERROR. The metadata shows the estimated number of tokens and the limit.</td></tr>
         <tr><td>How busy the service is</td><td>Dashboards</td><td>Number of traces and calls per day, and the time that calls take.</td></tr>
         <tr><td>Which organizations use QFA</td><td>Users</td><td>Each tenant ID with its number of calls, tokens and cost. The ID is a random string, so you must look up the country in another system.</td></tr>
         <tr><td>What it costs</td><td>Dashboards or Users</td><td>Cost per call, per day, per model and per tenant.</td></tr>
@@ -417,7 +418,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
 </section>
 
 <footer>
-  <p>Based on the QFA code on the <span class="mono">main</span> branch, October 2026. All example values on this page are invented.</p>
+  <p>Based on the QFA code on the <span class="mono">main</span> branch, December 2026. All example values on this page are invented.</p>
   <p>For technical detail, see <span class="mono">docs/operations/observability.md</span> in the repository.</p>
 </footer>
 
