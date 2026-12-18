@@ -193,6 +193,10 @@ jobs:
           This draft release has been auto-deployed to dev. Review in dev,
           then publish the release (Releases page → Publish) to enable
           promotion to staging / prd.
+
+          Before publishing, check that the security brief still matches this
+          release. Publishing makes it public:
+          https://rodekruis.github.io/qualitative-feedback-analysis/security-brief.html
           EOF
 
       # Uses the default GITHUB_TOKEN, not the ruleset-bypass App token: the
