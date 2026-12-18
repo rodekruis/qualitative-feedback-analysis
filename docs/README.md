@@ -4,6 +4,8 @@ A short map of where things live. Each section links to its own index page with 
 
 The rendered version of this site is hosted on [GitHub Pages](https://rodekruis.github.io/qualitative-feedback-analysis/) and is refreshed when a release is published — see [Documentation publishing](operations/release-flow.md#documentation-publishing) for the trigger details.
 
+The [security and privacy brief](https://rodekruis.github.io/qualitative-feedback-analysis/security-brief.html) is a short summary for external readers, published with the site.
+
 ## Getting started
 
 - [Beginners guide](beginners-guide.md): a plain-language tour of the codebase, for a reader who can program but does not know this project yet. Covers the folders that matter, how to add an endpoint, and how to change the model.
@@ -34,5 +36,6 @@ The rendered version of this site is hosted on [GitHub Pages](https://rodekruis.
 - [Python API reference](python-api/index.md) — auto-generated reference for the `qfa` Python package (only rendered in the built Sphinx site).
 - [KoboToolbox coding](integrations/kobo.md) — set up a Kobo form so that QFA codes each new submission and writes the codes back.
 - [EspoCRM connector scripts](integrations/espo-crm.md) — what the EspoCRM server-side scripts call, how they authenticate, and how failures surface on the record.
+- [QFA flowcharts on other EspoCRM instances](integrations/espo-crm-other-instances.md) — onboarding and upgrading instances whose entity or field names differ.
 - [Migration guide for 0.14.0](migration/0.14.0-breaking-changes.md) — breaking field renames in 0.14.0.
 - [GitHub releases](https://github.com/rodekruis/qualitative-feedback-analysis/releases) — the source of truth for what shipped in each version.

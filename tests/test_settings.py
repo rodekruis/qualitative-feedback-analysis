@@ -79,7 +79,7 @@ class TestLLMSettings:
     def test_default_max_total_tokens(self, monkeypatch):
         monkeypatch.setenv("LLM_API_KEY", "sk-test")
         settings = LLMSettings()
-        assert settings.max_total_tokens == 100_000
+        assert settings.max_total_tokens == 250_000
 
     def test_default_api_base(self, monkeypatch):
         monkeypatch.setenv("LLM_API_KEY", "sk-test")

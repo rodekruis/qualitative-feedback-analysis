@@ -109,4 +109,6 @@ intersphinx_mapping = {
 
 html_theme = "pydata_sphinx_theme"
 html_static_path = ["_static"]
+# Copied verbatim to the site root: /security-brief.html is the public URL.
+html_extra_path = ["security-brief.html"]
 html_title = f"{project} {release}"

@@ -17,11 +17,27 @@ FLOWCHART_DIR = Path(__file__).parents[2] / "scripts" / "espo_crm" / "flowcharts
 FLOWCHARTS = sorted(FLOWCHART_DIR.glob("*.csv"))
 
 
-def _nodes(path: Path):
+def _flowchart(path: Path):
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     assert len(rows) == 1, f"{path.name}: expected a single exported flowchart row"
-    return json.loads(rows[0]["data"])["list"]
+    return rows[0]
+
+
+def _nodes(path: Path):
+    return json.loads(_flowchart(path)["data"])["list"]
+
+
+@pytest.mark.parametrize("path", FLOWCHARTS, ids=lambda p: p.name)
+def test_exported_starts_match_diagram(path):
+    row = _flowchart(path)
+    starts = {
+        node["id"]
+        for node in json.loads(row["data"])["list"]
+        if node["type"].startswith("eventStart")
+    }
+    assert set(json.loads(row["eventStartAllIdList"])) == starts
+    assert set(json.loads(row["eventStartIdList"])) <= starts
 
 
 def _actions(path: Path, action_type: str):
