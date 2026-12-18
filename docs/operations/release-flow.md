@@ -81,6 +81,8 @@ The `docs.yaml` workflow (`.github/workflows/docs.yaml`) builds the docs on ever
 
 The published site reflects releases, not `main`. A merge to `main` triggers a build (so a broken doc PR fails CI) but does not deploy — the published site only moves forward when a release is cut or a human dispatches the workflow.
 
+The security brief is published as a standalone page at <https://rodekruis.github.io/qualitative-feedback-analysis/security-brief.html> — share this URL with external readers. It updates with the rest of the site, so it reflects the latest release, not what runs in production until that release is promoted to prd. Edit `docs/security-brief.html` in the same PR as any change to a claim it makes; CI only checks that the model names match the Terraform defaults.
+
 > [!NOTE]
 > First-time setup requires enabling Pages in repo Settings → Pages with **Source: GitHub Actions**. Without that, the first `deploy-pages` step fails with a 404. This is a one-time repo setting, not a per-deploy step.
 
