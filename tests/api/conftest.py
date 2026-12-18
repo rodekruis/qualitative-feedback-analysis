@@ -26,6 +26,7 @@ from qfa.domain.models import (
     CodingAssignmentResultModel,
     FeedbackRecordSummaryModel,
     KeyCreationResponse,
+    KoboCodingRequestModel,
     SensitivityAnalysisRequestModel,
     SensitivityAnalysisResultModel,
     SingleSummaryRequestModel,
@@ -231,6 +232,19 @@ class FakeService:
         return self._detect_sensitive_result
 
 
+class FakeKoboCodingService:
+    """Records accepted Kobo requests, or raises a configured error."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.accepted: list[KoboCodingRequestModel] = []
+
+    async def accept(self, request: KoboCodingRequestModel) -> None:
+        if self.error is not None:
+            raise self.error
+        self.accepted.append(request)
+
+
 class FakeUsageRepository(UsageRepositoryPort):
     """Minimal in-memory usage repository for API tests.
 
@@ -322,6 +336,11 @@ def fake_service():
 
 
 @pytest.fixture
+def fake_kobo_coding_service():
+    return FakeKoboCodingService()
+
+
+@pytest.fixture
 def fake_auth_orchestrator(fake_api_keys):
     return AuthOrchestrator(
         auth_lookup_ports=[EnvironmentAuthLookupAdapter(api_keys=fake_api_keys)],
@@ -330,7 +349,7 @@ def fake_auth_orchestrator(fake_api_keys):
 
 
 @pytest.fixture
-def test_app(fake_service, fake_auth_orchestrator):
+def test_app(fake_service, fake_auth_orchestrator, fake_kobo_coding_service):
     app = FastAPI(title="Test App")
     app.add_middleware(RequestIdMiddleware)
     app.include_router(router)
@@ -346,6 +365,7 @@ def test_app(fake_service, fake_auth_orchestrator):
     app.state.coding_service = fake_service
     app.state.analyze_service = fake_service
     app.state.summarize_service = fake_service
+    app.state.kobo_coding_service = fake_kobo_coding_service
     app.state.auth_orchestrator = fake_auth_orchestrator
     app.state.usage_repo = FakeUsageRepository()
     # Default no-op state (#398): Langfuse unconfigured means no prompt was

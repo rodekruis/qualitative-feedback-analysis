@@ -628,6 +628,44 @@ class CodingAssignmentResultModel(BaseModel):
     )
 
 
+class KoboSubmissionTarget(BaseModel):
+    """The Kobo submission that receives the coding results (ADR-028)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    server_url: str = Field(
+        description="Kobo server base URL, e.g. ``https://eu.kobotoolbox.org``."
+    )
+    asset_uid: str = Field(
+        pattern=r"^[A-Za-z0-9]+$",
+        description="Kobo form uid (``_xform_id_string``); goes into the API path.",
+    )
+    submission_id: int = Field(
+        description="Kobo ``_id``; unlike ``_uuid`` it survives an edit."
+    )
+    api_token: SecretStr = Field(
+        description="Kobo API token of a user with ``change_submissions`` on the form."
+    )
+    codes_field: str = Field(description="Form field that receives the code names.")
+    explanation_field: str = Field(
+        description="Form field that receives the explanations."
+    )
+
+
+class KoboCodingRequestModel(BaseModel):
+    """A request to code one Kobo submission and write the result back to it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    coding_request: CodingAssignmentRequestModel | None = Field(
+        description=(
+            "``None`` when the submission's feedback text is empty: no LLM "
+            "call is made and only the empty-text explanation is written."
+        ),
+    )
+    target: KoboSubmissionTarget
+
+
 class SensitivityAnalysisRequestModel(BaseModel):
     """A request to analyze a single feedback record for sensitivity."""
 

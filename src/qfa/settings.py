@@ -328,6 +328,23 @@ class CodingSettings(BaseSettings):
     )
 
 
+class KoboSettings(BaseSettings):
+    """Configuration for ``POST /v1/kobo/assign-codes`` (ADR-028)."""
+
+    model_config = SettingsConfigDict(env_prefix="KOBO_")
+
+    max_concurrent_jobs: int = Field(
+        default=4,
+        ge=1,
+        description=(
+            "Kobo coding jobs that run at the same time in one process."
+            " Kobo calls the endpoint once per new submission, so a sync of"
+            " many offline submissions arrives as a burst; the other jobs"
+            " wait in memory, and a restart loses them."
+        ),
+    )
+
+
 class AnonymizationSettings(BaseSettings):
     """Configuration for the Presidio-based anonymisation adapter.
 
@@ -478,6 +495,7 @@ class AppSettings(BaseSettings):
     orchestrator: OrchestratorSettings = Field(default_factory=OrchestratorSettings)
     analyze: AnalyzeSettings = Field(default_factory=AnalyzeSettings)
     coding: CodingSettings = Field(default_factory=CodingSettings)
+    kobo: KoboSettings = Field(default_factory=KoboSettings)
     anonymization: AnonymizationSettings = Field(default_factory=AnonymizationSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     log: LogSettings = Field(default_factory=LogSettings)

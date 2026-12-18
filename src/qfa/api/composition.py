@@ -59,12 +59,14 @@ from opentelemetry.trace import Tracer
 
 from qfa.adapters.embedding import build_onnx_embedder
 from qfa.adapters.evaluation import LangfuseEvaluationAdapter, NoOpEvaluationAdapter
+from qfa.adapters.kobo import KoboClient
 from qfa.adapters.presidio_anonymizer import PresidioAnonymizer
 from qfa.adapters.prompts import LangfusePromptAdapter, NoOpPromptAdapter
-from qfa.domain.ports import EmbeddingPort, EvaluationPort, LLMPort
+from qfa.domain.ports import EmbeddingPort, EvaluationPort, KoboPort, LLMPort
 from qfa.services.analyze import AnalyzeService
 from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.coding import CodingService
+from qfa.services.kobo_coding import KoboCodingService
 from qfa.services.llm_call_executor import LLMCallExecutor
 from qfa.services.prompt_registry import SYSTEM_PROMPTS
 from qfa.services.sensitivity import SensitivityService
@@ -124,6 +126,10 @@ class ServiceGraph:
     background_judges : BackgroundJudgeRunner
         The one runner the analyze-bulk and summarize-bulk judges run on after
         the response (#520). The lifespan drains it on shutdown.
+    kobo_coding : KoboCodingService
+        Backs ``POST /v1/kobo/assign-codes`` over the same ``coding``.
+    kobo_jobs : BackgroundJudgeRunner
+        A separate runner for the Kobo jobs (ADR-028), drained on shutdown.
     """
 
     sensitivity: SensitivityService
@@ -132,6 +138,8 @@ class ServiceGraph:
     summarize: SummarizeService
     prompt_versions: dict[str, int]
     background_judges: BackgroundJudgeRunner
+    kobo_coding: KoboCodingService
+    kobo_jobs: BackgroundJudgeRunner
 
 
 def resolve_judge_llm_settings(
@@ -361,6 +369,7 @@ def build_services(
     embedder: EmbeddingPort | None = None,
     evaluator: EvaluationPort | None = None,
     prompt_versions: dict[str, int] | None = None,
+    kobo: KoboPort | None = None,
 ) -> ServiceGraph:
     """Construct every application service from application settings.
 
@@ -433,6 +442,10 @@ def build_services(
         which blocks on one Langfuse round trip per name but never raises —
         an unconfigured or failing push simply leaves a name's version
         absent (#398).
+    kobo : KoboPort | None, optional
+        Pre-built Kobo adapter; ``None`` (the default) builds a
+        :class:`~qfa.adapters.kobo.KoboClient`, which does no I/O until a
+        Kobo job runs.
 
     Returns
     -------
@@ -487,6 +500,19 @@ def build_services(
 
     background_judges = BackgroundJudgeRunner()
 
+    # The one-shot pick stays on the primary connection; only the
+    # per-level judge follows judge_llm (#310).
+    coding = CodingService(
+        llm=llm,
+        judge_llm=judge_llm,
+        anonymizer=anonymizer,
+        executor=executor,
+        evaluator=evaluator,
+        prompt_versions=prompt_versions,
+        coding_settings=settings.coding,
+    )
+    kobo_jobs = BackgroundJudgeRunner()
+
     analyze = AnalyzeService(
         executor=executor,
         llm=llm,
@@ -510,17 +536,7 @@ def build_services(
             evaluator=evaluator,
             prompt_versions=prompt_versions,
         ),
-        # The one-shot pick stays on the primary connection; only the
-        # per-level judge follows judge_llm (#310).
-        coding=CodingService(
-            llm=llm,
-            judge_llm=judge_llm,
-            anonymizer=anonymizer,
-            executor=executor,
-            evaluator=evaluator,
-            prompt_versions=prompt_versions,
-            coding_settings=settings.coding,
-        ),
+        coding=coding,
         analyze=analyze,
         # Neither summarisation path runs the token-budget guard or needs an
         # embedder, so the service asks for neither — the constructor is the
@@ -536,6 +552,13 @@ def build_services(
         ),
         prompt_versions=prompt_versions,
         background_judges=background_judges,
+        kobo_coding=KoboCodingService(
+            coding=coding,
+            kobo=kobo if kobo is not None else KoboClient(),
+            jobs=kobo_jobs,
+            max_concurrent_jobs=settings.kobo.max_concurrent_jobs,
+        ),
+        kobo_jobs=kobo_jobs,
     )
 
 

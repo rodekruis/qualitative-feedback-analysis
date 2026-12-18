@@ -45,6 +45,7 @@ from qfa.domain.errors import (
     FeedbackTooLargeError,
     KeyAlreadyExistsError,
     KeyNotFoundError,
+    KoboServerNotAllowedError,
     LLMContentPolicyViolationError,
     LLMError,
     LLMRateLimitError,
@@ -528,6 +529,23 @@ async def _handle_analysis_error(request: Request, exc: AnalysisError) -> JSONRe
     return JSONResponse(status_code=502, content=body.model_dump())
 
 
+async def _handle_kobo_server_not_allowed(
+    request: Request, exc: KoboServerNotAllowedError
+) -> JSONResponse:
+    """Map a refused ``kobo_server_url`` to 422 kobo_server_not_allowed.
+
+    ``str(exc)`` is QFA's own fixed text, never third-party text (ADR-018).
+    """
+    body = ApiErrorResponse(
+        error=ApiErrorDetail(
+            code="kobo_server_not_allowed",
+            message=str(exc),
+            request_id=_get_request_id(request),
+        )
+    )
+    return JSONResponse(status_code=422, content=body.model_dump())
+
+
 async def _handle_prompt_injection_detected(
     request: Request, exc: PromptInjectionDetectedError
 ) -> JSONResponse:
@@ -922,6 +940,7 @@ def _make_lifespan(llm_factory: LLMFactory):
         # single service it needs off app.state.
         app.state.sensitivity_service = services.sensitivity
         app.state.coding_service = services.coding
+        app.state.kobo_coding_service = services.kobo_coding
         app.state.analyze_service = services.analyze
         app.state.summarize_service = services.summarize
         app.state.settings = settings
@@ -935,6 +954,7 @@ def _make_lifespan(llm_factory: LLMFactory):
 
         # Before the engine goes: a running judge still writes its usage row.
         await services.background_judges.drain()
+        await services.kobo_jobs.drain()
         await engine.dispose()
 
     return lifespan
@@ -963,6 +983,10 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(
         PromptInjectionDetectedError,
         _handle_prompt_injection_detected,  # ty: ignore[invalid-argument-type]
+    )
+    app.add_exception_handler(
+        KoboServerNotAllowedError,
+        _handle_kobo_server_not_allowed,  # ty: ignore[invalid-argument-type]
     )
     app.add_exception_handler(AnalysisError, _handle_analysis_error)  # ty: ignore[invalid-argument-type]
     app.add_exception_handler(

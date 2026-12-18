@@ -180,3 +180,22 @@ class UsageRepositoryUnavailableError(DomainError):
     unreachable, pool exhausted, broker reset). The API surfaces this as
     ``503 {"code": "usage_backend_unavailable"}``.
     """
+
+
+# --- Kobo integration errors ---
+
+
+class KoboServerNotAllowedError(DomainError):
+    """Raised when a Kobo server URL is not ``https`` or resolves to a non-public address.
+
+    The check blocks server-side request forgery through the caller-supplied
+    ``kobo_server_url`` (ADR-028). The API surfaces this as 422.
+    """
+
+
+class KoboWriteBackError(DomainError):
+    """Raised when writing results back to a Kobo submission fails.
+
+    Raised only inside the background job, after the 202 response, so it
+    never reaches the caller: the service logs it.
+    """

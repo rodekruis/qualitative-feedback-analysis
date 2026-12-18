@@ -13,6 +13,7 @@ from typing import Protocol, runtime_checkable
 from qfa.domain.models import (
     AuthKeyInfo,
     KeyCreationResponse,
+    KoboSubmissionTarget,
     LLMResponse,
     PromptRef,
     T_Response,
@@ -328,6 +329,40 @@ class AnonymizationPort(Protocol):
         -------
         str
             The text with placeholders replaced by original values.
+        """
+        ...
+
+
+class KoboPort(Protocol):
+    """Port for writing results back to a KoboToolbox submission (ADR-028)."""
+
+    async def check_server_url(self, server_url: str) -> None:
+        """Refuse a Kobo server QFA must not call.
+
+        Raises
+        ------
+        KoboServerNotAllowedError
+            If the URL is not ``https``, or its host does not resolve to
+            public addresses only.
+        """
+        ...
+
+    async def write_submission_fields(
+        self,
+        target: KoboSubmissionTarget,
+        values: Mapping[str, str],
+    ) -> None:
+        """Set ``values`` (field name to text) on the target submission.
+
+        Each call is one edit in Kobo: the submission gets a new ``_uuid``,
+        and the REST services of the form do not run again.
+
+        Raises
+        ------
+        KoboServerNotAllowedError
+            If the server URL fails :meth:`check_server_url` at write time.
+        KoboWriteBackError
+            If Kobo refuses the edit or stays unreachable.
         """
         ...
 
