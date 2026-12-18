@@ -137,13 +137,12 @@ Known Insight limits for `mode=single_pass` (measured on dev2, depend on text le
 
 ## Error handling
 
-Every flow wraps each outbound call in an EspoCRM error-boundary event. On
-failure, the boundary stores the error via `bpm\caughtErrorCode()` /
-`bpm\caughtErrorMessage()` on the record. The feedback flow marks HTTP 502 as
-`human_review_required` and other errors as `failed`. Its coding message
-describes a content rejection, but a 502 can also mean another upstream failure;
-check the error details. Job or scheduler failures can instead appear in Espo's
-job and application logs.
+Each outbound call has an EspoCRM error boundary. It saves the error code and
+user guidance, not the raw exception. Analysis failures set `failed`, except
+Feedback HTTP 502, which requires manual review. A 502 alone does not identify
+the cause. Successful analysis clears that operation's old errors. Rating
+failures only update rating error fields. Check Espo's BPM and application logs
+for diagnostics, including failures before the request or in the scheduler.
 
 ### Single-feedback record flow
 

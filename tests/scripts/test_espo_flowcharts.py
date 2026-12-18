@@ -1,10 +1,4 @@
-r"""Guard the EspoCRM flowchart payload builders (issue #245).
-
-The CSV export is the only maintained copy of each flow's formula
-script, and nothing in CI can execute EspoCRM Formula Script. These
-tests pin the one property that broke production: every request body is
-serialised by ``json\encode``, never assembled by hand.
-"""
+r"""Check exported EspoCRM graphs and formula contracts without running BPM."""
 
 import csv
 import json
@@ -311,6 +305,176 @@ def test_langfuse_flow_requires_non_empty_request_id():
     assert None in request_id_values
     assert "" in request_id_values
     assert "ifThen($request_id == null, $request_id = '');" in formula
+
+
+POST_CASES = [
+    pytest.param(
+        "Community_meeting_summary_flowchart.csv",
+        "urlSummarizeMeeting",
+        "Summary",
+        id="meeting-summary",
+    ),
+    pytest.param(
+        "Insight_creation_flowchart.csv", "fullEndpoint", "Insight", id="insight"
+    ),
+    pytest.param(
+        "Feedback_saving_flowchart.csv",
+        "urlSummarize",
+        "Summary",
+        id="feedback-summary",
+    ),
+    pytest.param(
+        "Feedback_saving_flowchart.csv",
+        "urlAssignCodes",
+        "Coding",
+        id="feedback-coding",
+    ),
+    pytest.param(
+        "Feedback_saving_flowchart.csv",
+        "urlDetectSensitive",
+        "Sensitive",
+        id="feedback-sensitivity",
+    ),
+    pytest.param(
+        "user-feedback-to-Langfuse.csv", "urlScore", "Langfuse", id="langfuse"
+    ),
+]
+
+
+def _post_and_error(filename: str, url_variable: str):
+    path = FLOWCHART_DIR / filename
+    nodes = _nodes(path)
+    (post,) = (
+        node
+        for node, action in _actions(path, "sendRequest")
+        if action["requestUrl"] == "{$$" + url_variable + "}"
+    )
+    (boundary,) = (
+        node
+        for node in nodes
+        if node["type"] == "eventIntermediateErrorBoundary"
+        and node["attachedToId"] == post["id"]
+    )
+    assert boundary.get("errorCode") is None, "The boundary must catch any HTTP error"
+    (handler_id,) = _destinations(nodes, boundary["id"])
+    handler = next(node for node in nodes if node["id"] == handler_id)
+    return nodes, post, handler
+
+
+def _destinations(nodes, source_id: str) -> list[str]:
+    return [
+        node["endId"]
+        for node in nodes
+        if node["type"] == "flow" and node["startId"] == source_id
+    ]
+
+
+def _task_formula(node) -> str:
+    return "\n".join(
+        action["formula"]
+        for action in node["actionList"]
+        if action["type"] == "executeFormula"
+    )
+
+
+@pytest.mark.parametrize("path", FLOWCHARTS, ids=lambda p: p.name)
+def test_diagram_links_reference_earlier_nodes(path):
+    """Espo cannot render an edge before it has rendered both endpoints."""
+    seen = set()
+    nodes = set()
+    for element in _nodes(path):
+        element_id = element["id"]
+        assert element_id not in seen, f"{path.name}: duplicate ID {element_id}"
+        seen.add(element_id)
+        if element["type"] == "flow":
+            assert {element["startId"], element["endId"]} <= nodes, (
+                f"{path.name}: flow {element_id} has a missing or out-of-order endpoint"
+            )
+        else:
+            nodes.add(element_id)
+
+
+@pytest.mark.parametrize(("filename", "url_variable", "field"), POST_CASES)
+def test_success_and_error_paths_reach_their_ends(filename, url_variable, field):
+    nodes, post, handler = _post_and_error(filename, url_variable)
+    (success_id,) = _destinations(nodes, post["id"])
+    (failure_id,) = _destinations(nodes, handler["id"])
+    types = {node["id"]: node["type"] for node in nodes}
+    assert types[success_id] == "eventEnd"
+    assert types[failure_id] == ("eventEndError" if field == "Langfuse" else "eventEnd")
+
+
+@pytest.mark.parametrize(("filename", "url_variable", "field"), POST_CASES)
+def test_http_error_updates_only_its_own_operation(filename, url_variable, field):
+    _, _, handler = _post_and_error(filename, url_variable)
+    formula = _task_formula(handler)
+    allowed = {f"auto{field}ErrorCode", f"auto{field}ErrorMessage"}
+    if field != "Langfuse":
+        allowed.add(f"auto{field}Status")
+        assert f"auto{field}Status = 'failed';" in formula
+    if field == "Coding":
+        allowed.add("autoCodingConfidence")
+    assert set(re.findall(r"(?m)^\s*(\w+)\s*=(?!=)", formula)) == allowed
+    assert f"auto{field}ErrorCode = bpm\\caughtErrorCode();" in formula
+    assert "bpm\\caughtErrorMessage()" not in formula
+    assert "administrator" in formula
+
+
+@pytest.mark.parametrize(("filename", "url_variable", "field"), POST_CASES[:-1])
+def test_success_clears_stale_errors(filename, url_variable, field):
+    _, post, _ = _post_and_error(filename, url_variable)
+    request, response = post["actionList"]
+    assert request["type"] == "sendRequest"
+    assert response["type"] == "executeFormula"
+    for suffix in ("ErrorCode", "ErrorMessage"):
+        assert f"auto{field}{suffix} = null;" in response["formula"]
+    assert f"auto{field}Status = 'completed';" in response["formula"]
+
+
+@pytest.mark.parametrize(("filename", "url_variable", "field"), POST_CASES[2:5])
+def test_feedback_http_502_keeps_manual_review(filename, url_variable, field):
+    _, _, handler = _post_and_error(filename, url_variable)
+    formula = _task_formula(handler)
+    assert re.search(
+        rf"""if\s*\(auto{field}ErrorCode\s*==\s*['"]502['"]\)\s*\{{"""
+        rf"""[^}}]*auto{field}Status\s*=\s*'human_review_required';""",
+        formula,
+    )
+
+
+@pytest.mark.parametrize(("filename", "url_variable", "field"), POST_CASES[2:5])
+def test_unrequested_feedback_branch_skips_its_post(filename, url_variable, field):
+    nodes, post, _ = _post_and_error(filename, url_variable)
+    by_id = {node["id"]: node for node in nodes}
+    (gate,) = (
+        node
+        for node in nodes
+        if node["type"] == "gatewayExclusive"
+        and any(
+            condition["fieldToCompare"] == f"auto{field}Status"
+            for route in node["flowList"]
+            for condition in route["conditionsAll"] + route["conditionsAny"]
+        )
+    )
+    default = by_id[gate["defaultFlowId"]]
+    assert default["startId"] == gate["id"]
+    assert by_id[default["endId"]]["type"] == "eventEnd"
+
+    (route,) = gate["flowList"]
+    (condition,) = route["conditionsAll"] + route["conditionsAny"]
+    assert (
+        condition["fieldToCompare"],
+        condition["comparison"],
+        condition["value"],
+    ) == (f"auto{field}Status", "equals", "requested")
+    edge = by_id[route["id"]]
+    assert edge["startId"] == gate["id"]
+    next_id = edge["endId"]
+    visited = {gate["id"]}
+    while next_id != post["id"]:
+        assert next_id not in visited
+        visited.add(next_id)
+        (next_id,) = _destinations(nodes, next_id)
 
 
 @pytest.mark.parametrize("path", FLOWCHARTS, ids=lambda p: p.name)
