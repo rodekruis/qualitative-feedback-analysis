@@ -4,6 +4,8 @@ A short map of where things live. Each section links to its own index page with 
 
 The rendered version of this site is hosted on [GitHub Pages](https://rodekruis.github.io/qualitative-feedback-analysis/) and is refreshed when a release is published — see [Documentation publishing](operations/release-flow.md#documentation-publishing) for the trigger details.
 
+The [security and privacy brief](https://rodekruis.github.io/qualitative-feedback-analysis/security-brief.html) is a short summary for external readers, published with the site.
+
 ## Getting started
 
 - [Beginners guide](beginners-guide.md): a plain-language tour of the codebase, for a reader who can program but does not know this project yet. Covers the folders that matter, how to add an endpoint, and how to change the model.

@@ -110,7 +110,7 @@ Other per-instance settings:
 
 Known Insight limits for `mode=single_pass` (measured on dev2, depend on text length):
 
-- above roughly 1,200–2,000 records, the request exceeds `LLM_MAX_TOTAL_TOKENS` and fails with 413;
+- above roughly 3,000–5,000 records, the request exceeds `LLM_MAX_TOTAL_TOKENS` and fails with 413. This is an estimate: the measured range was 1,200–2,000 records at the earlier limit of 100,000 tokens;
 - at roughly 4,000 records (3,300 passed, 4,259 failed), collecting records runs out of memory at 512M. The worker crashes past the error boundary, so the Insight stays `queued` with no error.
 
 ### Overdue work and recovery
