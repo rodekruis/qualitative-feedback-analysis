@@ -333,6 +333,15 @@ class KoboSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="KOBO_")
 
+    server_url: str = Field(
+        default="https://kobo.ifrc.org",
+        pattern=r"^https://[^/?#@\s]+/?$",
+        description=(
+            "Origin of the Kobo server that receives the write-backs. The"
+            " only host that gets the Kobo token, so callers cannot choose"
+            " it (ADR-028)."
+        ),
+    )
     max_concurrent_jobs: int = Field(
         default=4,
         ge=1,
@@ -341,6 +350,14 @@ class KoboSettings(BaseSettings):
             " Kobo calls the endpoint once per new submission, so a sync of"
             " many offline submissions arrives as a burst; the other jobs"
             " wait in memory, and a restart loses them."
+        ),
+    )
+    max_pending_jobs: int = Field(
+        default=100,
+        ge=1,
+        description=(
+            "Kobo coding jobs that run or wait in one process. Above this"
+            " number the endpoint returns 503 and Kobo retries the call later."
         ),
     )
 

@@ -283,7 +283,7 @@ Every error response shares this shape:
 | 422 | `validation_error`, `json_invalid`, `prompt_injection_detected`, `content_policy_violation` |
 | 429 | `llm_rate_limited` (see below) |
 | 502 | `analysis_unavailable`, `llm_error` |
-| 503 | `usage_backend_unavailable` |
+| 503 | `usage_backend_unavailable`, `kobo_queue_full` |
 | 504 | `analysis_timeout`, `llm_timeout` |
 | 500 | `internal_error` |
 

@@ -168,7 +168,9 @@ Configuration for `POST /v1/kobo/assign-codes` ([ADR-028](../adr/028-kobo-assign
 
 | Variable | Required | Default | Notes |
 |---|---|---|---|
+| `KOBO_SERVER_URL` | no | `https://kobo.ifrc.org` | The only Kobo server that gets write-backs and Kobo tokens. Must be a bare `https` origin. |
 | `KOBO_MAX_CONCURRENT_JOBS` | no | `4` | Kobo coding jobs that run at the same time in one process. A sync of many offline submissions arrives as a burst; the other jobs wait in memory, and a restart loses them. |
+| `KOBO_MAX_PENDING_JOBS` | no | `100` | Kobo coding jobs that run or wait in one process. Above this number the endpoint returns 503 `kobo_queue_full`, and Kobo retries the call later. |
 
 ## Auth (`AUTH_*`)
 

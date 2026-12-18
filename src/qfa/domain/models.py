@@ -633,9 +633,6 @@ class KoboSubmissionTarget(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    server_url: str = Field(
-        description="Kobo server base URL, e.g. ``https://eu.kobotoolbox.org``."
-    )
     asset_uid: str = Field(
         pattern=r"^[A-Za-z0-9]+$",
         description="Kobo form uid (``_xform_id_string``); goes into the API path.",

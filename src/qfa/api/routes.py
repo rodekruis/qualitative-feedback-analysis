@@ -650,7 +650,6 @@ async def kobo_assign_codes(
         KoboCodingRequestModel(
             coding_request=coding_request,
             target=KoboSubmissionTarget(
-                server_url=body.kobo_server_url,
                 asset_uid=submission.xform_id_string,
                 submission_id=submission.id,
                 api_token=x_kobo_token,

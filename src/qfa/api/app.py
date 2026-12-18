@@ -45,7 +45,7 @@ from qfa.domain.errors import (
     FeedbackTooLargeError,
     KeyAlreadyExistsError,
     KeyNotFoundError,
-    KoboServerNotAllowedError,
+    KoboJobQueueFullError,
     LLMContentPolicyViolationError,
     LLMError,
     LLMRateLimitError,
@@ -529,21 +529,19 @@ async def _handle_analysis_error(request: Request, exc: AnalysisError) -> JSONRe
     return JSONResponse(status_code=502, content=body.model_dump())
 
 
-async def _handle_kobo_server_not_allowed(
-    request: Request, exc: KoboServerNotAllowedError
+async def _handle_kobo_queue_full(
+    request: Request, exc: KoboJobQueueFullError
 ) -> JSONResponse:
-    """Map a refused ``kobo_server_url`` to 422 kobo_server_not_allowed.
-
-    ``str(exc)`` is QFA's own fixed text, never third-party text (ADR-018).
-    """
+    """Map a full Kobo job queue to 503 kobo_queue_full, which Kobo retries."""
+    logger.warning("Kobo job queue full, call refused")
     body = ApiErrorResponse(
         error=ApiErrorDetail(
-            code="kobo_server_not_allowed",
-            message=str(exc),
+            code="kobo_queue_full",
+            message="Too many Kobo jobs are waiting. Try again later.",
             request_id=_get_request_id(request),
         )
     )
-    return JSONResponse(status_code=422, content=body.model_dump())
+    return JSONResponse(status_code=503, content=body.model_dump())
 
 
 async def _handle_prompt_injection_detected(
@@ -984,10 +982,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         PromptInjectionDetectedError,
         _handle_prompt_injection_detected,  # ty: ignore[invalid-argument-type]
     )
-    app.add_exception_handler(
-        KoboServerNotAllowedError,
-        _handle_kobo_server_not_allowed,  # ty: ignore[invalid-argument-type]
-    )
+    app.add_exception_handler(KoboJobQueueFullError, _handle_kobo_queue_full)  # ty: ignore[invalid-argument-type]
     app.add_exception_handler(AnalysisError, _handle_analysis_error)  # ty: ignore[invalid-argument-type]
     app.add_exception_handler(
         LLMContentPolicyViolationError,

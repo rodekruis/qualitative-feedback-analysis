@@ -5,14 +5,11 @@ data: ``PATCH {server}/api/v2/assets/{asset_uid}/data/bulk/``.
 """
 
 import asyncio
-import ipaddress
-import socket
-from collections.abc import Awaitable, Callable, Mapping
-from urllib.parse import urlsplit
+from collections.abc import Mapping
 
 import httpx
 
-from qfa.domain.errors import KoboServerNotAllowedError, KoboWriteBackError
+from qfa.domain.errors import KoboWriteBackError
 from qfa.domain.models import KoboSubmissionTarget
 from qfa.domain.ports import KoboPort
 
@@ -21,69 +18,29 @@ WRITE_TIMEOUT_SECONDS = 15.0
 
 RETRY_DELAY_SECONDS = 3.0
 
-Resolver = Callable[[str, int], Awaitable[list[str]]]
-"""Return every IP address that a host name resolves to."""
-
-
-async def _resolve_host(host: str, port: int) -> list[str]:
-    infos = await asyncio.get_running_loop().getaddrinfo(
-        host, port, type=socket.SOCK_STREAM
-    )
-    return [str(info[4][0]) for info in infos]
-
 
 class KoboClient(KoboPort):
     """Write submission fields through the Kobo API, with one retry.
 
+    Calls only ``server_url`` from the configuration (``KOBO_SERVER_URL``),
+    never a URL from the request, so a caller cannot send the Kobo token or
+    a request to another host (ADR-028). Redirects are not followed.
+
     A network error or a 5xx status is tried once more after
     ``retry_delay_seconds``. Any other non-200 status fails at once, because
-    a wrong token or a missing permission does not fix itself. Redirects are
-    not followed, so a Kobo server cannot send the request to another host.
+    a wrong token or a missing permission does not fix itself.
     """
 
     def __init__(
         self,
+        server_url: str,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
-        resolver: Resolver = _resolve_host,
         retry_delay_seconds: float = RETRY_DELAY_SECONDS,
     ) -> None:
+        self._server_url = server_url.rstrip("/")
         self._transport = transport
-        self._resolve = resolver
         self._retry_delay_seconds = retry_delay_seconds
-
-    async def check_server_url(self, server_url: str) -> None:
-        """Accept only a bare ``https`` origin whose host resolves to public addresses.
-
-        Does not protect against DNS rebinding between this check and the
-        request (ADR-028).
-        """
-        parts = urlsplit(server_url)
-        if (
-            parts.scheme != "https"
-            or not parts.hostname
-            or parts.username is not None
-            or parts.password is not None
-            or parts.query
-            or parts.fragment
-            or parts.path not in ("", "/")
-        ):
-            raise KoboServerNotAllowedError(
-                "kobo_server_url must be an https origin such as "
-                "https://eu.kobotoolbox.org"
-            )
-        try:
-            addresses = await self._resolve(parts.hostname, parts.port or 443)
-        except OSError as exc:
-            raise KoboServerNotAllowedError(
-                "kobo_server_url host could not be resolved"
-            ) from exc
-        if not addresses or not all(
-            ipaddress.ip_address(address).is_global for address in addresses
-        ):
-            raise KoboServerNotAllowedError(
-                "kobo_server_url host must resolve to public addresses only"
-            )
 
     async def write_submission_fields(
         self,
@@ -91,11 +48,7 @@ class KoboClient(KoboPort):
         values: Mapping[str, str],
     ) -> None:
         """See :meth:`KoboPort.write_submission_fields`."""
-        await self.check_server_url(target.server_url)
-        url = (
-            f"{target.server_url.rstrip('/')}"
-            f"/api/v2/assets/{target.asset_uid}/data/bulk/"
-        )
+        url = f"{self._server_url}/api/v2/assets/{target.asset_uid}/data/bulk/"
         body = {
             "payload": {
                 "submission_ids": [target.submission_id],

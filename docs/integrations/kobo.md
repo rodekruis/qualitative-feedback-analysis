@@ -53,7 +53,6 @@ In the form, open Settings > REST Services and add a service:
 ```text
 {
   "submission": %SUBMISSION%,
-  "kobo_server_url": "https://eu.kobotoolbox.org",
   "content_field": "content",
   "coding_levels": {"root_codes": [
     {"id": "1", "name": "Water", "children": [
@@ -72,13 +71,14 @@ In the form, open Settings > REST Services and add a service:
 | Field | Default | Notes |
 |---|---|---|
 | `submission` | required | Kobo puts the submission here. QFA reads `_id`, `_xform_id_string`, `meta/rootUuid` (else `_uuid`) and the answer under `content_field`. |
-| `kobo_server_url` | required | The Kobo server origin, for example `https://kf.kobotoolbox.org`. Must be `https` and resolve to public addresses only, else 422 `kobo_server_not_allowed`. |
 | `content_field` | `content` | The answer that holds the feedback text. A missing or empty answer is not sent to the model. A non-text answer gives 422. |
 | `coding_levels`, `max_codes`, `confidence_threshold` | as `/v1/assign-codes` | The coding framework and options. |
 | `target_fields.codes` | `qfa_codes` | Receives the code names. |
 | `target_fields.explanation` | `qfa_explanation` | Receives the explanations. |
 
-The `X-Kobo-Token` header is required (422 without it).
+The `X-Kobo-Token` header is required (422 without it). QFA writes to the
+Kobo server in `KOBO_SERVER_URL`, by default `https://kobo.ifrc.org`. The
+form must be on that server.
 
 ## What the form receives
 
@@ -100,6 +100,9 @@ If the write to Kobo fails, QFA tries once more for a network error or a
 
 - QFA codes at most `KOBO_MAX_CONCURRENT_JOBS` submissions at the same time
   ([settings](../operations/settings-reference.md)). The others wait.
+- If `KOBO_MAX_PENDING_JOBS` jobs already run or wait, QFA returns 503
+  `kobo_queue_full`. Kobo retries the call up to three times. After that,
+  the submission stays without codes.
 - A restart of QFA loses the jobs that run or wait. Kobo does not send them
   again, because the REST service log shows them as successful.
 - Kobo gives the submission a new `_uuid` after the write-back. QFA uses

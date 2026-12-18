@@ -2,7 +2,7 @@
 
 import pytest
 
-from qfa.domain.errors import KoboServerNotAllowedError
+from qfa.domain.errors import KoboJobQueueFullError
 
 from .conftest import FAKE_API_KEY, FAKE_TENANT_ID, FakeKoboCodingService
 
@@ -31,7 +31,6 @@ def _submission(**answers) -> dict:
 def _body(**overrides) -> dict:
     body = {
         "submission": _submission(content="The queue was three hours long."),
-        "kobo_server_url": "https://eu.kobotoolbox.org",
         "coding_levels": {
             "root_codes": [
                 {
@@ -86,7 +85,6 @@ async def test_maps_submission_to_coding_request(
     assert coding.confidence_threshold == 0.5
     assert coding.tenant_id == FAKE_TENANT_ID
     target = accepted.target
-    assert target.server_url == "https://eu.kobotoolbox.org"
     assert target.asset_uid == "aBc123"
     assert target.submission_id == 42
     assert target.api_token.get_secret_value() == "kobo-token"
@@ -184,13 +182,13 @@ async def test_missing_qfa_key_is_401(client) -> None:
 
 
 @pytest.mark.asyncio
-async def test_refused_server_is_422(test_app, client) -> None:
-    """A refused ``kobo_server_url`` maps to the error envelope with its own code."""
+async def test_full_queue_is_503(test_app, client) -> None:
+    """A full Kobo job queue gives 503, which Kobo retries."""
     test_app.state.kobo_coding_service = FakeKoboCodingService(
-        error=KoboServerNotAllowedError("kobo_server_url must be an https origin")
+        error=KoboJobQueueFullError("Too many Kobo jobs run or wait")
     )
 
     resp = await client.post(PATH, json=_body(), headers=_headers())
 
-    assert resp.status_code == 422
-    assert resp.json()["error"]["code"] == "kobo_server_not_allowed"
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "kobo_queue_full"

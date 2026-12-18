@@ -12,7 +12,7 @@ import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from qfa.domain.errors import KoboServerNotAllowedError, KoboWriteBackError
+from qfa.domain.errors import KoboJobQueueFullError, KoboWriteBackError
 from qfa.domain.models import AssignedCodeModel, KoboCodingRequestModel
 from qfa.domain.ports import KoboPort
 from qfa.services.background_judge import BackgroundJudgeRunner
@@ -70,6 +70,7 @@ class KoboCodingService:
     the coding, the :class:`KoboPort` that writes the result, and the runner
     that owns the background tasks. At most ``max_concurrent_jobs`` jobs code
     at the same time; the others wait in memory and are lost on a restart.
+    At most ``max_pending_jobs`` jobs run or wait.
     """
 
     def __init__(
@@ -78,14 +79,16 @@ class KoboCodingService:
         kobo: KoboPort,
         jobs: BackgroundJudgeRunner,
         max_concurrent_jobs: int,
+        max_pending_jobs: int,
     ) -> None:
         self._coding = coding
         self._kobo = kobo
         self._jobs = jobs
         self._slots = asyncio.Semaphore(max_concurrent_jobs)
+        self._max_pending_jobs = max_pending_jobs
 
     async def accept(self, request: KoboCodingRequestModel) -> None:
-        """Check the Kobo server, start the job, and return at once.
+        """Start the job and return at once.
 
         Must be called inside the request's call scope, because the job
         copies the ContextVars at this moment. Errors after this point are
@@ -93,10 +96,11 @@ class KoboCodingService:
 
         Raises
         ------
-        KoboServerNotAllowedError
-            If the Kobo server URL fails the SSRF check.
+        KoboJobQueueFullError
+            If ``max_pending_jobs`` jobs already run or wait.
         """
-        await self._kobo.check_server_url(request.target.server_url)
+        if self._jobs.pending >= self._max_pending_jobs:
+            raise KoboJobQueueFullError("Too many Kobo jobs run or wait")
         self._jobs.schedule(
             self._run(request),
             name=(
@@ -110,7 +114,7 @@ class KoboCodingService:
             values = await self._code(request)
         try:
             await self._kobo.write_submission_fields(request.target, values)
-        except (KoboWriteBackError, KoboServerNotAllowedError) as exc:
+        except KoboWriteBackError as exc:
             logger.warning(
                 "Kobo write-back failed: asset=%s submission=%s error=%s",
                 request.target.asset_uid,

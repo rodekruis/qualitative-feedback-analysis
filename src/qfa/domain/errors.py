@@ -185,11 +185,11 @@ class UsageRepositoryUnavailableError(DomainError):
 # --- Kobo integration errors ---
 
 
-class KoboServerNotAllowedError(DomainError):
-    """Raised when a Kobo server URL is not ``https`` or resolves to a non-public address.
+class KoboJobQueueFullError(DomainError):
+    """Raised when ``KOBO_MAX_PENDING_JOBS`` Kobo jobs already run or wait.
 
-    The check blocks server-side request forgery through the caller-supplied
-    ``kobo_server_url`` (ADR-028). The API surfaces this as 422.
+    The API surfaces this as ``503 {"code": "kobo_queue_full"}``, so Kobo
+    retries the call later (ADR-028).
     """
 
 

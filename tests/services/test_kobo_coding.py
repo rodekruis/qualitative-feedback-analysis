@@ -10,7 +10,7 @@ import pytest
 from pydantic import SecretStr
 
 from qfa.domain.errors import (
-    KoboServerNotAllowedError,
+    KoboJobQueueFullError,
     KoboWriteBackError,
     LLMError,
 )
@@ -58,21 +58,11 @@ NO_CODE = AssignedCodeModel(explanation=NO_CODING_NOTHING_RELEVANT_EXPLANATION)
 
 
 class FakeKoboPort(KoboPort):
-    """Records writes; can refuse the server or fail the write."""
+    """Records writes; can fail the write."""
 
-    def __init__(
-        self,
-        *,
-        refuse_server: bool = False,
-        write_error: Exception | None = None,
-    ) -> None:
-        self.refuse_server = refuse_server
+    def __init__(self, *, write_error: Exception | None = None) -> None:
         self.write_error = write_error
         self.writes: list[tuple[KoboSubmissionTarget, dict[str, str]]] = []
-
-    async def check_server_url(self, server_url: str) -> None:
-        if self.refuse_server:
-            raise KoboServerNotAllowedError("refused")
 
     async def write_submission_fields(
         self, target: KoboSubmissionTarget, values: Mapping[str, str]
@@ -84,7 +74,6 @@ class FakeKoboPort(KoboPort):
 
 def _target() -> KoboSubmissionTarget:
     return KoboSubmissionTarget(
-        server_url="https://eu.kobotoolbox.org",
         asset_uid="aBc123",
         submission_id=42,
         api_token=SecretStr("t"),
@@ -122,10 +111,18 @@ def _coding(*, result=None, error: Exception | None = None) -> AsyncMock:
 
 
 def _service(
-    coding: AsyncMock, kobo: FakeKoboPort, jobs: BackgroundJudgeRunner, slots: int = 4
+    coding: AsyncMock,
+    kobo: FakeKoboPort,
+    jobs: BackgroundJudgeRunner,
+    slots: int = 4,
+    max_pending: int = 100,
 ):
     return KoboCodingService(
-        coding=coding, kobo=kobo, jobs=jobs, max_concurrent_jobs=slots
+        coding=coding,
+        kobo=kobo,
+        jobs=jobs,
+        max_concurrent_jobs=slots,
+        max_pending_jobs=max_pending,
     )
 
 
@@ -249,23 +246,6 @@ async def test_write_error_is_logged_not_raised(
 
 
 @pytest.mark.asyncio
-async def test_refused_server_raises_and_starts_no_job() -> None:
-    """The SSRF check runs before the 202, so the caller gets a 422."""
-    coding, kobo, jobs = (
-        _coding(),
-        FakeKoboPort(refuse_server=True),
-        BackgroundJudgeRunner(),
-    )
-
-    with pytest.raises(KoboServerNotAllowedError):
-        await _service(coding, kobo, jobs).accept(
-            KoboCodingRequestModel(coding_request=_coding_request(), target=_target())
-        )
-    assert jobs.pending == 0
-    coding.assign_codes.assert_not_awaited()
-
-
-@pytest.mark.asyncio
 async def test_concurrent_jobs_are_limited() -> None:
     """A burst of submissions codes at most ``max_concurrent_jobs`` at a time (Q17)."""
     running = 0
@@ -292,3 +272,31 @@ async def test_concurrent_jobs_are_limited() -> None:
 
     assert peak == 2
     assert len(kobo.writes) == 6
+
+
+@pytest.mark.asyncio
+async def test_full_queue_raises_and_starts_no_job() -> None:
+    """Above ``max_pending_jobs`` the call is refused, so Kobo retries it later."""
+    release = asyncio.Event()
+
+    async def blocked_coding(request, deadline):
+        await release.wait()
+        return _result(WATER)
+
+    coding = AsyncMock(spec=CodingService)
+    coding.assign_codes.side_effect = blocked_coding
+    kobo, jobs = FakeKoboPort(), BackgroundJudgeRunner()
+    service = _service(coding, kobo, jobs, slots=1, max_pending=2)
+    request = KoboCodingRequestModel(coding_request=_coding_request(), target=_target())
+
+    await service.accept(request)
+    await service.accept(request)
+    with pytest.raises(KoboJobQueueFullError):
+        await service.accept(request)
+    assert jobs.pending == 2
+
+    release.set()
+    await jobs.drain()
+    await service.accept(request)
+    await jobs.drain()
+    assert len(kobo.writes) == 3

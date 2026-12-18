@@ -999,12 +999,6 @@ class ApiKoboAssignCodesRequest(ApiCodingOptions):
         min_length=1,
         description="Submission key that holds the feedback text.",
     )
-    kobo_server_url: str = Field(
-        description=(
-            "Kobo server origin, e.g. ``https://eu.kobotoolbox.org``. Must be "
-            "https and resolve to public addresses only."
-        ),
-    )
     target_fields: ApiKoboTargetFields = Field(default_factory=ApiKoboTargetFields)
 
     @model_validator(mode="after")

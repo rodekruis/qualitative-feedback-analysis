@@ -31,7 +31,9 @@ Langfuse.
    the request's ContextVars, so usage rows keep the request's `call_id` and
    count as `assign_codes`.
 3. At most `KOBO_MAX_CONCURRENT_JOBS` jobs (default 4) code at the same time
-   in one process. The others wait in memory.
+   in one process. The others wait in memory. If `KOBO_MAX_PENDING_JOBS`
+   jobs (default 100) already run or wait, the route returns 503, and Kobo
+   retries the call later.
 4. `KoboPort` writes the result. Its adapter, `KoboClient`, sends
    `PATCH {server}/api/v2/assets/{asset_uid}/data/bulk/` for the submission
    `_id`. This is the only Kobo endpoint that edits submission data as JSON.
@@ -40,10 +42,10 @@ Langfuse.
 5. Kobo sends the Kobo API token in the `X-Kobo-Token` header of each call.
    QFA does not store or log it. Teams use a dedicated Kobo user that has
    only `change_submissions` on the forms that use QFA.
-6. The caller sets `kobo_server_url`. To prevent server-side request
-   forgery, `KoboClient` accepts only a bare `https` origin whose host
-   resolves to public addresses only. It checks before the 202 and again
-   before each write, and it does not follow redirects.
+6. QFA writes only to the Kobo server in `KOBO_SERVER_URL` (default
+   `https://kobo.ifrc.org`, the server of all current forms). The request
+   cannot name a server, so a caller cannot make QFA send the token or a
+   request to another host. `KoboClient` does not follow redirects.
 7. The record id is `meta/rootUuid`, because Kobo gives a submission a new
    `_uuid` on every edit, including our own write-back.
 8. After the 202, errors cannot reach the caller. A coding error writes
@@ -63,8 +65,11 @@ Langfuse.
 - **Kobo tokens stored per tenant in QFA.** Safer than a token in the Kobo
   project, but it needs encrypted storage and an admin route. Rejected for
   the first version.
-- **An allowlist of Kobo servers.** Stricter than the address check, but
-  every self-hosted Kobo server needs a configuration change. Rejected.
+- **A server URL in the request, with an address check.** Lets a form use
+  any Kobo server, but QFA then calls a host that the caller chooses. The
+  check must refuse private addresses, and it cannot stop DNS rebinding. All
+  forms use one server, so this is rejected. If a second server comes, make
+  `KOBO_SERVER_URL` a list.
 
 ## Consequences
 
@@ -74,6 +79,6 @@ Langfuse.
   up to 30 seconds for running jobs, then cancels them.
 - Anyone who can edit the Kobo project's REST services can read the Kobo
   token.
-- The address check does not cover DNS rebinding, where a host resolves to
-  a public address at check time and to an internal address at call time.
+- A form on another Kobo server cannot use the route until QFA supports
+  more than one server.
 - `httpx` becomes a runtime dependency.

@@ -554,9 +554,10 @@ def build_services(
         background_judges=background_judges,
         kobo_coding=KoboCodingService(
             coding=coding,
-            kobo=kobo if kobo is not None else KoboClient(),
+            kobo=kobo if kobo is not None else KoboClient(settings.kobo.server_url),
             jobs=kobo_jobs,
             max_concurrent_jobs=settings.kobo.max_concurrent_jobs,
+            max_pending_jobs=settings.kobo.max_pending_jobs,
         ),
         kobo_jobs=kobo_jobs,
     )

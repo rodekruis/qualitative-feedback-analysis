@@ -336,17 +336,6 @@ class AnonymizationPort(Protocol):
 class KoboPort(Protocol):
     """Port for writing results back to a KoboToolbox submission (ADR-028)."""
 
-    async def check_server_url(self, server_url: str) -> None:
-        """Refuse a Kobo server QFA must not call.
-
-        Raises
-        ------
-        KoboServerNotAllowedError
-            If the URL is not ``https``, or its host does not resolve to
-            public addresses only.
-        """
-        ...
-
     async def write_submission_fields(
         self,
         target: KoboSubmissionTarget,
@@ -359,8 +348,6 @@ class KoboPort(Protocol):
 
         Raises
         ------
-        KoboServerNotAllowedError
-            If the server URL fails :meth:`check_server_url` at write time.
         KoboWriteBackError
             If Kobo refuses the edit or stays unreachable.
         """
