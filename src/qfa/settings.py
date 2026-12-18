@@ -100,7 +100,7 @@ class LLMSettings(BaseSettings):
     api_base: str = ""
     api_version: str = ""
     timeout_seconds: float = 230.0
-    max_total_tokens: int = 100_000
+    max_total_tokens: int = 250_000
     chars_per_token: int = 4
 
 
