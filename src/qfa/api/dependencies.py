@@ -15,6 +15,7 @@ from qfa.services.analyze import AnalyzeService
 from qfa.services.auth_orchestrator import AuthOrchestrator
 from qfa.services.call_context import call_scope
 from qfa.services.coding import CodingService
+from qfa.services.kobo_coding import KoboCodingService
 from qfa.services.sensitivity import SensitivityService
 from qfa.services.summarize import SummarizeService
 
@@ -37,6 +38,11 @@ def get_sensitivity_service(request: Request) -> SensitivityService:
         The sensitivity-detection service instance.
     """
     return request.app.state.sensitivity_service
+
+
+def get_kobo_coding_service(request: Request) -> KoboCodingService:
+    """Return the Kobo coding service from app state (ADR-028)."""
+    return request.app.state.kobo_coding_service
 
 
 def get_coding_service(request: Request) -> CodingService:

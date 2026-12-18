@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Request
+from fastapi import APIRouter, Body, Depends, Header, Request
 
 import qfa
 from qfa.api.dependencies import (
@@ -14,6 +14,7 @@ from qfa.api.dependencies import (
     call_scope_for,
     get_analyze_service,
     get_coding_service,
+    get_kobo_coding_service,
     get_sensitivity_service,
     get_summarize_service,
 )
@@ -34,6 +35,7 @@ from qfa.api.schemas import (
     ApiAssignCodesResponse,
     ApiAssignedCode,
     ApiCodingNode,
+    ApiCodingOptions,
     ApiCodingTrendCell,
     ApiCodingTrends,
     ApiCommunityMeetingRecordMetadata,
@@ -41,6 +43,8 @@ from qfa.api.schemas import (
     ApiDetectSensitiveResponse,
     ApiFeedbackRecordMetadata,
     ApiHealthResponse,
+    ApiKoboAssignCodesRequest,
+    ApiKoboAssignCodesResponse,
     ApiSummarizeBulkRequest,
     ApiSummarizeBulkResponse,
     ApiSummarizeCommunityMeetingRequest,
@@ -58,6 +62,8 @@ from qfa.domain.models import (
     CommunityMeetingRecordModel,
     FeedbackRecordMetadataModel,
     FeedbackRecordModel,
+    KoboCodingRequestModel,
+    KoboSubmissionTarget,
     SensitivityAnalysisRequestModel,
     SingleSummaryCommunityMeetingRequestModel,
     SingleSummaryRequestModel,
@@ -70,6 +76,7 @@ from qfa.services.coding import (
     NO_CODING_EMPTY_CONTENT_EXPLANATION,
     CodingService,
 )
+from qfa.services.kobo_coding import KoboCodingService
 from qfa.services.sensitivity import SensitivityService
 from qfa.services.summarize import SummarizeService
 
@@ -86,6 +93,25 @@ def _to_domain_coding_node(node: ApiCodingNode) -> CodingNode:
         id=node.id,
         name=node.name,
         children=[_to_domain_coding_node(c) for c in node.children],
+    )
+
+
+def _to_coding_request(
+    feedback_record: FeedbackRecordModel,
+    options: ApiCodingOptions,
+    tenant_id: str,
+) -> CodingAssignmentRequestModel:
+    """Build the domain request shared by both assign-codes routes."""
+    return CodingAssignmentRequestModel(
+        feedback_record=feedback_record,
+        coding_levels=CodingFramework(
+            root_codes=[
+                _to_domain_coding_node(n) for n in options.coding_levels.root_codes
+            ]
+        ),
+        max_codes=options.max_codes,
+        confidence_threshold=options.confidence_threshold,
+        tenant_id=tenant_id,
     )
 
 
@@ -544,20 +570,14 @@ async def assign_codes(
             ]
         )
 
-    domain_request = CodingAssignmentRequestModel(
-        feedback_record=FeedbackRecordModel(
+    domain_request = _to_coding_request(
+        FeedbackRecordModel(
             id=body.feedback_record.id,
             content=body.feedback_record.content,
             metadata=_to_domain_metadata(body.feedback_record.metadata),
         ),
-        coding_levels=CodingFramework(
-            root_codes=[
-                _to_domain_coding_node(n) for n in body.coding_levels.root_codes
-            ]
-        ),
-        max_codes=body.max_codes,
-        confidence_threshold=body.confidence_threshold,
-        tenant_id=tenant.tenant_id,
+        body,
+        tenant.tenant_id,
     )
 
     result = await coding.assign_codes(domain_request, deadline)
@@ -580,6 +600,66 @@ async def assign_codes(
             )
             for assigned in coded.assigned_codes
         ],
+    )
+
+
+@router.post(
+    "/v1/kobo/assign-codes",
+    response_model=ApiKoboAssignCodesResponse,
+    status_code=202,
+    tags=["Integrations"],
+)
+async def kobo_assign_codes(
+    body: ApiKoboAssignCodesRequest,
+    request: Request,
+    x_kobo_token: Annotated[str, Header(min_length=1)],
+    tenant: TenantApiKey = Depends(authenticate_request),
+    kobo_coding: KoboCodingService = Depends(get_kobo_coding_service),
+    _scope: CallContext = Depends(call_scope_for(Operation.ASSIGN_CODES)),
+) -> ApiKoboAssignCodesResponse:
+    """Assign codes to a Kobo submission and write them back to it (ADR-028).
+
+    Meant as the target of a Kobo REST service whose custom wrapper puts
+    ``%SUBMISSION%`` under ``submission``. Returns 202 before any LLM call,
+    because Kobo stops waiting after 30 seconds. The coding then runs as in
+    ``/v1/assign-codes``, and the result is written to the submission with
+    the token from the ``X-Kobo-Token`` header:
+
+    - ``target_fields.codes`` gets the code names, separated by semicolons;
+    - ``target_fields.explanation`` gets the numbered explanations, the
+      ``NO CODING APPLIED.`` text, or a ``QFA ERROR:`` line with the request
+      id when the coding failed.
+
+    A failed write is only logged. The record id sent to the model is
+    ``meta/rootUuid`` (``_uuid`` when absent).
+    """
+    submission = body.submission
+    text = body.feedback_text
+    coding_request = (
+        _to_coding_request(
+            FeedbackRecordModel(
+                id=submission.root_uuid or submission.uuid, content=text
+            ),
+            body,
+            tenant.tenant_id,
+        )
+        if text
+        else None
+    )
+    await kobo_coding.accept(
+        KoboCodingRequestModel(
+            coding_request=coding_request,
+            target=KoboSubmissionTarget(
+                asset_uid=submission.xform_id_string,
+                submission_id=submission.id,
+                api_token=x_kobo_token,
+                codes_field=body.target_fields.codes,
+                explanation_field=body.target_fields.explanation,
+            ),
+        )
+    )
+    return ApiKoboAssignCodesResponse(
+        submission_id=submission.id, request_id=request.state.request_id
     )
 
 

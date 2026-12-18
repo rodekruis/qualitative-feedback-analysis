@@ -45,6 +45,7 @@ from qfa.domain.errors import (
     FeedbackTooLargeError,
     KeyAlreadyExistsError,
     KeyNotFoundError,
+    KoboJobQueueFullError,
     LLMContentPolicyViolationError,
     LLMError,
     LLMRateLimitError,
@@ -528,6 +529,21 @@ async def _handle_analysis_error(request: Request, exc: AnalysisError) -> JSONRe
     return JSONResponse(status_code=502, content=body.model_dump())
 
 
+async def _handle_kobo_queue_full(
+    request: Request, exc: KoboJobQueueFullError
+) -> JSONResponse:
+    """Map a full Kobo job queue to 503 kobo_queue_full, which Kobo retries."""
+    logger.warning("Kobo job queue full, call refused")
+    body = ApiErrorResponse(
+        error=ApiErrorDetail(
+            code="kobo_queue_full",
+            message="Too many Kobo jobs are waiting. Try again later.",
+            request_id=_get_request_id(request),
+        )
+    )
+    return JSONResponse(status_code=503, content=body.model_dump())
+
+
 async def _handle_prompt_injection_detected(
     request: Request, exc: PromptInjectionDetectedError
 ) -> JSONResponse:
@@ -922,6 +938,7 @@ def _make_lifespan(llm_factory: LLMFactory):
         # single service it needs off app.state.
         app.state.sensitivity_service = services.sensitivity
         app.state.coding_service = services.coding
+        app.state.kobo_coding_service = services.kobo_coding
         app.state.analyze_service = services.analyze
         app.state.summarize_service = services.summarize
         app.state.settings = settings
@@ -935,6 +952,7 @@ def _make_lifespan(llm_factory: LLMFactory):
 
         # Before the engine goes: a running judge still writes its usage row.
         await services.background_judges.drain()
+        await services.kobo_jobs.drain()
         await engine.dispose()
 
     return lifespan
@@ -964,6 +982,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         PromptInjectionDetectedError,
         _handle_prompt_injection_detected,  # ty: ignore[invalid-argument-type]
     )
+    app.add_exception_handler(KoboJobQueueFullError, _handle_kobo_queue_full)  # ty: ignore[invalid-argument-type]
     app.add_exception_handler(AnalysisError, _handle_analysis_error)  # ty: ignore[invalid-argument-type]
     app.add_exception_handler(
         LLMContentPolicyViolationError,

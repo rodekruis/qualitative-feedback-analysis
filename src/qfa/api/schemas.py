@@ -843,7 +843,18 @@ class ApiCodingFramework(BaseModel):
     )
 
 
-class ApiAssignCodesRequest(ApiSingleInferenceRequestBase):
+class ApiCodingOptions(BaseModel):
+    """Coding fields shared by ``/v1/assign-codes`` and ``/v1/kobo/assign-codes``."""
+
+    coding_levels: ApiCodingFramework = Field(
+        description="Hierarchical coding framework.",
+    )
+
+    max_codes: int = Field(default=1, ge=1, le=50)
+    confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class ApiAssignCodesRequest(ApiCodingOptions, ApiSingleInferenceRequestBase):
     """Request body for ``POST /v1/assign-codes``."""
 
     model_config = ConfigDict(
@@ -852,12 +863,6 @@ class ApiAssignCodesRequest(ApiSingleInferenceRequestBase):
             {"examples": _assign_codes_request_examples()},
         )
     )
-    coding_levels: ApiCodingFramework = Field(
-        description="Hierarchical coding framework.",
-    )
-
-    max_codes: int = Field(default=1, ge=1, le=50)
-    confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 class ApiAssignedCode(BaseModel):
@@ -931,6 +936,96 @@ class ApiAssignCodesResponse(BaseModel):
     """Response body for ``POST /v1/assign-codes``."""
 
     assigned_codes: list[ApiAssignedCode]
+
+
+# kobo/assign-codes
+
+
+_KOBO_MAX_CONTENT_LENGTH = 100_000
+"""Same limit as ``ApiFeedbackRecordInput.content``."""
+
+
+class ApiKoboSubmission(BaseModel):
+    """A Kobo submission as the REST service's ``%SUBMISSION%`` expands it.
+
+    Only the Kobo keys below are read by name; the form's own answers stay
+    in ``model_extra`` so ``content_field`` can pick one. Keys of questions
+    in a group are paths such as ``grp/feedback``.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    id: int = Field(alias="_id", description="Kobo submission id.")
+    xform_id_string: str = Field(
+        alias="_xform_id_string",
+        pattern=r"^[A-Za-z0-9]+$",
+        description="Kobo form uid.",
+    )
+    uuid: str = Field(alias="_uuid", description="Changes on every edit.")
+    root_uuid: str | None = Field(
+        default=None,
+        alias="meta/rootUuid",
+        description="Stable across edits; used as the record id when present.",
+    )
+
+
+class ApiKoboTargetFields(BaseModel):
+    """Form fields that receive the results.
+
+    The form needs hidden or calculate questions with these names, or Kobo
+    stores the values but shows them in no table or export.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    codes: str = Field(
+        default="qfa_codes",
+        min_length=1,
+        description="Receives the code names, e.g. ``Water > Distribution; Health``.",
+    )
+    explanation: str = Field(
+        default="qfa_explanation",
+        min_length=1,
+        description="Receives the numbered explanations, or the no-code or error text.",
+    )
+
+
+class ApiKoboAssignCodesRequest(ApiCodingOptions):
+    """Request body for ``POST /v1/kobo/assign-codes``: the Kobo REST service wrapper."""
+
+    submission: ApiKoboSubmission = Field(description="``%SUBMISSION%``.")
+    content_field: str = Field(
+        default="content",
+        min_length=1,
+        description="Submission key that holds the feedback text.",
+    )
+    target_fields: ApiKoboTargetFields = Field(default_factory=ApiKoboTargetFields)
+
+    @model_validator(mode="after")
+    def _content_is_text(self) -> Self:
+        value = (self.submission.model_extra or {}).get(self.content_field)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"submission[{self.content_field!r}] must be text")
+        if isinstance(value, str) and len(value) > _KOBO_MAX_CONTENT_LENGTH:
+            raise ValueError(
+                f"submission[{self.content_field!r}] is longer than "
+                f"{_KOBO_MAX_CONTENT_LENGTH} characters"
+            )
+        return self
+
+    @property
+    def feedback_text(self) -> str:
+        """The answer under ``content_field``; empty when the key is absent."""
+        value = (self.submission.model_extra or {}).get(self.content_field)
+        return value if isinstance(value, str) else ""
+
+
+class ApiKoboAssignCodesResponse(BaseModel):
+    """Response body (202) for ``POST /v1/kobo/assign-codes``."""
+
+    status: Literal["accepted"] = "accepted"
+    submission_id: int = Field(description="Kobo ``_id`` that will be updated.")
+    request_id: str = Field(description="Matches the ``X-Request-ID`` header.")
 
 
 # detect-sensitive

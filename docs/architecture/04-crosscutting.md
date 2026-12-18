@@ -106,6 +106,7 @@ The exception handlers in `qfa.api.app` translate domain errors into HTTP respon
 | {py:exc}`~qfa.domain.errors.LLMTimeoutError` | 504 | `llm_timeout` |
 | {py:exc}`~qfa.domain.errors.LLMBadRequestError`, {py:exc}`~qfa.domain.errors.LLMError` | 502 | `llm_error` |
 | `UsageRepositoryUnavailableError` | 503 | `usage_backend_unavailable` |
+| `KoboJobQueueFullError` | 503 | `kobo_queue_full` |
 | Unhandled `Exception` | 500 | `internal_error` |
 
 All responses share the same envelope shape with a server-generated `request_id`. Response
