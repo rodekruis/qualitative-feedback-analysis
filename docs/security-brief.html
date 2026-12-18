@@ -282,6 +282,7 @@
         <li>Coding framework content is sent to the model unchanged and must not contain personal data.</li>
         <li>Analysis output <strong>keeps person-name placeholders un-restored</strong> — the analyst never sees the underlying name. NER is statistical, so this reduces re-identification risk; it does not guarantee zero.</li>
         <li><strong>Data minimisation by design:</strong> feedback content and model responses are never written to the database.</li>
+        <li>For Kobo forms, QFA writes the codes and explanations back into the submission on the Kobo server that the caller names. The explanations come from the anonymised text.</li>
         <li>The EspoCRM feedback flow flags sensitivity results for human review when confidence is missing or below its instance-specific threshold; this is not a guarantee of correct classification.</li>
         <li>Currently powered by <strong data-model="azure/gpt-6.1-sol">OpenAI's GPT-6.1 Sol</strong> model — accessed through <strong>Azure AI Foundry</strong> (Microsoft-hosted, Sweden Central), not OpenAI's servers. Prompts and completions are never available to OpenAI, never used to improve their models, or to train foundation models without explicit permission. <a href="https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy?tabs=azure-portal">Source</a></li>
                 <li>Quality checks use a second model, <strong data-judge-model="azure_ai/mistral-medium-3-5">Mistral Medium 3.5</strong>, on the same Azure AI Foundry resource. It receives the same anonymised text.</li>
@@ -293,6 +294,7 @@
       <ul>
         <li><strong>Infrastructure secrets</strong> — LLM API credentials, database access, superuser bootstrap keys — live in <strong>Azure Key Vault</strong>; injected into the app as configuration, never touched by application code directly.</li>
         <li><strong>Tenant API keys</strong> are not in Key Vault at all — they're stored hashed in the application database.</li>
+        <li><strong>Kobo API tokens</strong> arrive with each <code>/v1/kobo/assign-codes</code> call in the <code>X-Kobo-Token</code> header. They stay in memory until the write-back ends and are never stored or logged. Anyone who can edit the Kobo project's REST services can read the token, so teams use a Kobo user with only the permission to edit submissions.</li>
         <li>Deployments authenticate to Azure via <strong>short-lived, keyless credentials</strong> (OIDC) — no long-lived deployment secrets.</li>
         <li>Secret values are excluded from source control and infrastructure state files.</li>
       </ul>
@@ -317,6 +319,7 @@
       <ul>
         <li>The database has <strong>no public network access</strong> and no password login — private network only, identity-based access.</li>
         <li><strong>TLS 1.2+ enforced</strong> everywhere; legacy insecure file-transfer protocols are disabled.</li>
+        <li>The Kobo write-back is the only outbound call whose destination a caller sets. QFA accepts only an <code>https</code> origin whose host resolves to public addresses, checks again before each write, and does not follow redirects. This blocks calls to private, loopback and link-local addresses, but not DNS rebinding. <span class="cite">ADR-028</span></li>
         <li><strong>Python CA bundle:</strong> New images require certifi 2026.10.19 or later, excluding the emSign root linked to compromised intermediate keys. Production must deploy a rebuilt image to use this update.</li>
         <li>Services authenticate to each other via <strong>managed identity</strong> — no shared-key secrets between components.</li>
         <li><strong>Isolated environments:</strong> development, staging and production each have their own resources.</li>

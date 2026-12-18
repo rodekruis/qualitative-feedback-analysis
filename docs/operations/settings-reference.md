@@ -162,6 +162,14 @@ Configuration specific to `POST /v1/assign-codes`.
 |---|---|---|---|
 | `CODING_MAX_CONCURRENT_JUDGES` | no | `8` | Max per-level judge calls running concurrently within one request, across all selected paths. The fan-out is `len(selected) × hierarchy levels` and the pick response has no maximum length, so this bounds a wide pick and keeps it from bursting past the provider's rate limit. `1` = fully sequential judging. |
 
+## Kobo (`KOBO_*`)
+
+Configuration for `POST /v1/kobo/assign-codes` ([ADR-028](../adr/028-kobo-assign-codes-write-back.md)).
+
+| Variable | Required | Default | Notes |
+|---|---|---|---|
+| `KOBO_MAX_CONCURRENT_JOBS` | no | `4` | Kobo coding jobs that run at the same time in one process. A sync of many offline submissions arrives as a burst; the other jobs wait in memory, and a restart loses them. |
+
 ## Auth (`AUTH_*`)
 
 | Variable | Required | Default | Notes |

@@ -44,5 +44,6 @@ operations/index
 rest-api/index
 python-api/index
 integrations/espo-crm
+integrations/kobo
 migration/0.14.0-breaking-changes
 ```
