@@ -27,7 +27,7 @@ from qfa.api.composition import (
     register_custom_model_prices,
     resolve_judge_llm_settings,
 )
-from qfa.domain.ports import PromptPort
+from qfa.domain.ports import LLMPort, PromptPort
 from qfa.services.analyze import AnalyzeService
 from qfa.services.coding import CodingService
 from qfa.services.sensitivity import SensitivityService
@@ -44,7 +44,7 @@ JUDGE_ENV_VARS = (
 LANGFUSE_ENV_VARS = ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_HOST")
 
 
-class _StubLLM:
+class _StubLLM(LLMPort):
     """Minimal LLMPort stand-in: only exists to be identity-checked."""
 
     async def complete(  # pragma: no cover - never invoked in these tests

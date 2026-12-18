@@ -152,7 +152,7 @@ The scaffolding every use case wraps its LLM calls in lives on one collaborator,
 | Method | Concern |
 |---|---|
 | `check_deadline_and_get_timeout(deadline)` | Derive the per-call timeout from the remaining request budget; raise {py:exc}`~qfa.domain.errors.AnalysisTimeoutError` when too little time is left |
-| `check_token_limit(system_message, user_message)` | Pre-flight token estimate; raise {py:exc}`~qfa.domain.errors.FeedbackTooLargeError` when over `LLM_MAX_TOTAL_TOKENS` |
+| `check_token_limit(system_message, user_message)` | Pre-flight token estimate; raise {py:exc}`~qfa.domain.errors.FeedbackTooLargeError` when over `LLM_MAX_TOTAL_TOKENS`, after it records the rejection in Langfuse through `LLMPort.record_token_limit_exceeded` |
 | `anonymize_records_and_prompt(records, analyst_prompt, anonymize)` | Redact every record's text *and* the analyst prompt in one shared placeholder namespace, returning new records, the redacted prompt, and the restore mapping |
 | `anonymize_text(text)` | Redact one assembled message, returning the redacted text plus its restore mapping |
 | `deanonymize_json(payload, mapping)` | Restore redacted values inside a serialized JSON response, escaping them so the payload stays valid JSON |

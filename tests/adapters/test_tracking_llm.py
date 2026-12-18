@@ -2,6 +2,7 @@
 
 import asyncio
 from decimal import Decimal
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -468,4 +469,19 @@ async def test_record_does_not_retry_non_transient_runtime_error():
 
     assert result.structured == "hello"
     assert repo.attempts == 1
+    assert repo.records == []
+
+
+async def test_record_token_limit_exceeded_is_forwarded_without_a_usage_record():
+    """A rejection made no provider call, so there is nothing to bill."""
+    inner = MagicMock(spec=LLMPort)
+    repo = FakeUsageRepository()
+    adapter = TrackingLLMAdapter(inner=inner, usage_repo=repo)
+
+    async with call_scope("tenant-a", Operation.SUMMARIZE, uuid4()):
+        adapter.record_token_limit_exceeded(estimated_tokens=11, limit=10)
+
+    inner.record_token_limit_exceeded.assert_called_once_with(
+        estimated_tokens=11, limit=10
+    )
     assert repo.records == []

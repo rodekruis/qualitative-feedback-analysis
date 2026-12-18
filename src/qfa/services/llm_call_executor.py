@@ -251,11 +251,15 @@ class LLMCallExecutor:
         Raises
         ------
         FeedbackTooLargeError
-            When estimated tokens exceed the configured limit.
+            When estimated tokens exceed the configured limit. The rejection
+            is first recorded on the LLM port, for Langfuse.
         """
         assembled_text = system_message + user_message
         estimated_tokens = len(assembled_text) // self._settings.chars_per_token
         if estimated_tokens > self._max_total_tokens:
+            self._llm.record_token_limit_exceeded(
+                estimated_tokens=estimated_tokens, limit=self._max_total_tokens
+            )
             msg = (
                 f"Estimated tokens ({estimated_tokens}) exceed limit "
                 f"({self._max_total_tokens})"

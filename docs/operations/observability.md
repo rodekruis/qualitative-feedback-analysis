@@ -250,6 +250,25 @@ Each span carries these attributes:
 
 A judge call is marked apart from the generation call it grades. This covers the leaf judges of hierarchical analysis, and the per-record and per-level judges in `summarize` and `coding`. Its span name gets a `:judge` suffix, for example `summarize:judge`, and its tags gain a `"judge"` entry. `qfa.services.call_context.judge_call` sets this. Every current judge call site wraps itself in it. A generation call's name and tags stay exactly as they were before this marker existed.
 
+A request over `LLM_MAX_TOTAL_TOKENS` fails with 413 before any LLM call, so it has no generation span. `LLMCallExecutor.check_token_limit` calls `LLMPort.record_token_limit_exceeded` before it raises, and `LiteLLMClient` emits one span for the rejection:
+
+- name `<operation>:token_limit_exceeded`, in the trace of the request
+- `langfuse.observation.type` `event` and `langfuse.observation.level` `ERROR`
+- `langfuse.observation.metadata` with `estimated_tokens` and `limit` (JSON)
+- the same tenant, tags and trace metadata as a generation span
+
+This covers every service that uses the executor: analyze, summarize and assign-codes. The rejection makes no `llm_calls` row, because no provider call was made.
+
+A 422 on one of the six LLM routes also gets one span, named `<operation>:validation_error`, with the same type, level, tenant and tags. The `call_scope_for` dependency catches the `RequestValidationError`, calls `RequestTracePort.record_rejected_request`, and raises the error again. Its metadata has `error_count` and at most 20 `errors`, each with only `field` (the `loc` path) and `type`. The span never carries `input`, `msg`, `ctx` or the request body, because these can contain feedback text.
+
+These 422 responses get no span:
+
+- invalid JSON, because FastAPI parses the body before authentication
+- a request that also fails authentication, because the client gets 401 first
+- a 422 on the admin and usage routes, which have no call scope
+
+Both rejection spans come from `qfa.adapters.langfuse_events`.
+
 The span's own start and end time carry the latency. Langfuse needs no separate attribute for it. No attribute ever carries the prompt or completion text. `langfuse.observation.input` and `langfuse.observation.output` are the only attributes that carry that text, and this integration never sets either one.
 
 ## Azure Monitor
