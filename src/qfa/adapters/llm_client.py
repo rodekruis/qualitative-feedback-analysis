@@ -2,16 +2,14 @@
 
 import json
 import logging
-import os
 import re
-from collections.abc import Sequence
 from typing import cast
 
 from litellm import acompletion, completion_cost
 from litellm.exceptions import APIError, BadRequestError, RateLimitError, Timeout
 from litellm.utils import type_to_response_format_param
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.trace import Span, Status, StatusCode, Tracer
+from opentelemetry.trace import Status, StatusCode, Tracer
 from pydantic import BaseModel, ValidationError
 from tenacity import (
     AsyncRetrying,
@@ -22,7 +20,7 @@ from tenacity import (
     wait_exponential,
 )
 
-import qfa
+from qfa.adapters.langfuse_events import emit_error_event, set_trace_attributes
 from qfa.domain import FeedbackTooLargeError, PromptInjectionDetectedError
 from qfa.domain.errors import (
     LLMBadRequestError,
@@ -286,20 +284,6 @@ def _to_domain_error(
             "LLM provider rejected the request", provider_status=provider_status
         )
     return LLMError("LLM provider call failed", provider_status=provider_status)
-
-
-def _set_trace_attributes(span: Span, tags: Sequence[str]) -> None:
-    """Set the trace tags and the deployed version/commit trace metadata."""
-    span.set_attribute("langfuse.trace.tags", json.dumps(tags))
-    span.set_attribute(
-        "langfuse.trace.metadata",
-        json.dumps(
-            {
-                "deployed_version": qfa.__version__,
-                "deployed_commit": os.environ.get("GIT_SHA", "unknown"),
-            }
-        ),
-    )
 
 
 class LiteLLMClient(LLMPort):
@@ -593,7 +577,7 @@ class LiteLLMClient(LLMPort):
                 )
             if ctx is not None:
                 tags = [ctx.operation, "judge"] if is_judge else [ctx.operation]
-                _set_trace_attributes(span, tags)
+                set_trace_attributes(span, tags)
             try:
                 response = await self._complete_impl(
                     system_message, user_message, tenant_id, response_model, timeout
@@ -625,24 +609,14 @@ class LiteLLMClient(LLMPort):
         :meth:`complete`'s span. Carries only the two token counts, never
         request content.
         """
-        ctx = current_call_context.get()
-        operation = ctx.operation if ctx is not None else "llm_call"
-        parent_context = otel_context_for(ctx.call_id) if ctx is not None else None
-        message = f"Estimated tokens ({estimated_tokens}) exceed limit ({limit})"
-        with self._tracer.start_as_current_span(
-            f"{operation}:token_limit_exceeded", context=parent_context
-        ) as span:
-            span.set_attribute("langfuse.observation.type", "event")
-            span.set_attribute("langfuse.observation.level", "ERROR")
-            span.set_attribute("langfuse.observation.status_message", message)
-            span.set_attribute(
-                "langfuse.observation.metadata",
-                json.dumps({"estimated_tokens": estimated_tokens, "limit": limit}),
-            )
-            if ctx is not None:
-                span.set_attribute("langfuse.user.id", ctx.tenant_id)
-                _set_trace_attributes(span, [ctx.operation])
-            span.set_status(Status(StatusCode.ERROR, message))
+        emit_error_event(
+            self._tracer,
+            reason="token_limit_exceeded",
+            status_message=(
+                f"Estimated tokens ({estimated_tokens}) exceed limit ({limit})"
+            ),
+            metadata={"estimated_tokens": estimated_tokens, "limit": limit},
+        )
 
     async def _complete_impl(
         self,

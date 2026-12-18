@@ -151,6 +151,20 @@ class LLMPort(Protocol):
         return None
 
 
+class RequestTracePort(Protocol):
+    """Port for tracing a request that the API rejects before any LLM call."""
+
+    def record_rejected_request(
+        self, *, reason: str, status_message: str, metadata: Mapping[str, object]
+    ) -> None:
+        """Trace one rejection in the trace of the active request.
+
+        ``reason`` is the span-name suffix, for example ``validation_error``.
+        ``metadata`` must hold no request content. Must not raise.
+        """
+        ...
+
+
 class PromptPort(Protocol):
     """Port for mirroring hardcoded system prompts to Langfuse for versioning.
 
