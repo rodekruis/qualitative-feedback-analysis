@@ -22,7 +22,7 @@ from qfa.services.coding_trends import build_coding_trend_table
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 CORPUS_PATH = FIXTURES / "large_corpus.yaml"
 
-# Mirror the single-call cap used in tests (LLMSettings default is 100_000;
+# Mirror the single-call cap used in tests (LLMSettings default is 250_000;
 # the fixture targets the test cap of 10_000 tokens => ~40_000 chars).
 SINGLE_CALL_TOKEN_CAP = 10_000
 CHARS_PER_TOKEN = 4

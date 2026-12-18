@@ -13,7 +13,7 @@ Every environment variable the app reads. Settings are loaded by `pydantic-setti
 | `LLM_API_BASE` | only some providers | `""` | E.g. `https://<resource>.openai.azure.com/` for Azure OpenAI. |
 | `LLM_API_VERSION` | no | picked from the `LLM_MODEL` prefix: `v1` for `azure/…`, `2024-05-01-preview` for `azure_ai/…`, none otherwise | Set only to override that choice. Deployed environments leave it unset ([ADR-026](../adr/026-azure-api-version-by-model-provider.md)). |
 | `LLM_TIMEOUT_SECONDS` | no | `230.0` | Per-*attempt* LLM-call timeout. A single call retries transient failures (timeout, rate-limit) up to `3×` this budget; the shared `LLMCallExecutor` sizes the per-attempt timeout against the request deadline so the worst-case retry sequence still fits. |
-| `LLM_MAX_TOTAL_TOKENS` | no | `100000` | Token budget guard. Estimated as `len(text) / LLM_CHARS_PER_TOKEN`. |
+| `LLM_MAX_TOTAL_TOKENS` | no | `250000` | Token budget guard. Estimated as `len(text) / LLM_CHARS_PER_TOKEN`. |
 | `LLM_CHARS_PER_TOKEN` | no | `4` | Conversion ratio used by the token budget guard. |
 
 ## Judge LLM (`JUDGE_LLM_*`)
