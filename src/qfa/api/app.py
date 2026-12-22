@@ -170,9 +170,12 @@ class RequestIdMiddleware:
             return
 
         request_id_str = str(uuid4())
-        scope.setdefault("state", {})
-        scope["state"]["request_id"] = request_id_str
-        scope["state"]["start_utc"] = datetime.now(UTC)
+        # A new dict: gunicorn's ASGI worker hands every request the same one.
+        scope["state"] = {
+            **scope.get("state", {}),
+            "request_id": request_id_str,
+            "start_utc": datetime.now(UTC),
+        }
 
         response_started = False
 
