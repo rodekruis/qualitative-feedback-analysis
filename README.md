@@ -19,7 +19,8 @@ All long-form docs live in the [documentation home](docs/README.md). The most co
 - **Want to understand the design?** Read the [Architecture overview](docs/architecture/index.md).
 - **Operating the service?** See the [Operations index](docs/operations/index.md) — deployment, release flow, env provisioning, observability, settings reference.
 - **Calling the API?** See the [REST API overview](docs/rest-api/index.md).
-- **Integrating from EspoCRM?** See the [EspoCRM connector scripts](docs/integrations/espo-crm.md).
+- **Integrating from EspoCRM?** See the [EspoCRM integration](docs/integrations/espo-crm.md).
+- **Writing about feedback?** Follow the [QFA language guide](docs/ubiquitous_language.md).
 
 ## Quick start
 

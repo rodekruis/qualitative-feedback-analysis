@@ -72,7 +72,7 @@ If the guard cannot determine the latest release (e.g. an unparseable tag), it
 
 ## Documentation publishing
 
-The Sphinx docs (built by `make docs`, sources under `docs/`) are published to GitHub Pages at <https://rodekruis.github.io/qualitative-feedback-analysis/>.
+The [published documentation](https://rodekruis.github.io/qualitative-feedback-analysis/) is hosted on GitHub Pages. Build it locally with `make docs`.
 
 The `docs.yaml` workflow (`.github/workflows/docs.yaml`) builds the docs on every push as a CI gate so doc-rot is caught early, but only deploys to Pages in two cases:
 

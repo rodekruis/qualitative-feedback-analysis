@@ -108,7 +108,7 @@ _MIXED_RECORDS: list[dict[str, Any]] = [
         "About 35 residents attended. Main topic: water. People said the tank"
         " empties before mid-morning and that the queue is long and unsafe for"
         " children. Women asked for separate queue times. Second topic: cash."
-        " Several people do not understand how the beneficiary list was made"
+        " Several people do not know how households were selected for cash assistance"
         " and asked for a public explanation. Volunteers agreed to share the"
         " criteria at the next meeting.",
     ),
@@ -149,7 +149,7 @@ women.</li>
 </ul>
 <p><strong>2. Cash assistance</strong></p>
 <ul>
-<li>Several families do not know why they are not on the beneficiary list.</li>
+<li>Several families do not know why they were not selected for cash assistance.</li>
 <li>Some think the list was made by the leader's family. Volunteers said the
 list follows household criteria, but people asked to see them in writing.</li>
 <li>Action: the cash team will present the criteria at the next meeting.</li>
