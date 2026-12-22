@@ -51,6 +51,8 @@ The configured hooks are in `.pre-commit-config.yaml`: ruff (lint + format), yam
 
 You need uv 0.13.14 or later. `required-version` in `pyproject.toml` sets this minimum, and uv stops with an error on an older version. CI and the `Dockerfile` pin uv 0.13.14 exactly. If you change the uv version, change all three places in the same PR.
 
+`make docs` and `make docs-live` select Python 3.13 because Sphinx 9.2 needs it to use patched Docutils. The API still supports Python 3.12 and 3.13.
+
 ## 4. Verify the setup
 
 ```bash
