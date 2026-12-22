@@ -150,8 +150,8 @@ women.</li>
 <p><strong>2. Cash assistance</strong></p>
 <ul>
 <li>Several families do not know why they were not selected for cash assistance.</li>
-<li>Some think the list was made by the leader's family. Volunteers said the
-list follows household criteria, but people asked to see them in writing.</li>
+<li>Some think the leader's family made the selection. Volunteers said the
+selection follows household criteria, but people asked to see them in writing.</li>
 <li>Action: the cash team will present the criteria at the next meeting.</li>
 </ul>
 <p><strong>3. Health</strong></p>
