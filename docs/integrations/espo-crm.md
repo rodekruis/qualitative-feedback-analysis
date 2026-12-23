@@ -71,7 +71,7 @@ sets these instance-wide EspoCRM values:
 | `jobRunInParallel` | `true` | Requires a supported Unix-like environment and PHP's `pcntl` and `posix` extensions. |
 | `bpmnRunInParallel` | `true` | Requires parallel jobs and Advanced Pack 3.10 or later. |
 | `jobPeriodForReadyNotStarted` | `600` seconds | Starting point tested on dev2, not a capacity limit. Longer values delay detection of jobs that never start. |
-| `workflowSendRequestTimeout` | `230` seconds | A bulk request for a few hundred records takes 1–2 minutes. |
+| `workflowSendRequestTimeout` | `250` seconds | Gives EspoCRM time to receive a response or timeout from QFA, whose request budget is 240 seconds. It does not extend [Azure App Service's HTTP limit](https://learn.microsoft.com/en-us/troubleshoot/azure/app-service/web-request-times-out-app-service). |
 
 It also enables [Administration → App Log](https://docs.espocrm.com/administration/log/#admin-ui)
 by default for troubleshooting. Set `ENABLE_APP_LOG=0` to leave logging
