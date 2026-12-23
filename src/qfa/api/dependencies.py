@@ -5,11 +5,12 @@ from typing import Callable
 from uuid import UUID
 
 from fastapi import Depends, Request, Security
+from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from qfa.domain.errors import AuthenticationError, AuthorizationError
 from qfa.domain.models import TenantApiKey
-from qfa.domain.ports import UsageRepositoryPort
+from qfa.domain.ports import RequestTracePort, UsageRepositoryPort
 from qfa.domain.usage_models import CallContext, Operation
 from qfa.services.analyze import AnalyzeService
 from qfa.services.auth_orchestrator import AuthOrchestrator
@@ -187,7 +188,8 @@ def call_scope_for(
     the route body (and the application service beneath it) runs.
 
     This is then used for anything that requires the call context, such at usage
-    tracking in :class:`~TrackingLLMAdapter`.
+    tracking in :class:`~TrackingLLMAdapter`. A body ``RequestValidationError``
+    is also traced to Langfuse here, while the scope is still active.
 
     Use inline at the route, e.g.
     ``Depends(call_scope_for(Operation.ANALYZE))``. FastAPI evaluates the
@@ -214,9 +216,45 @@ def call_scope_for(
             operation=operation,
             request_id=UUID(request.state.request_id),
         ) as ctx:
-            yield ctx
+            try:
+                yield ctx
+            except RequestValidationError as exc:
+                _trace_validation_error(request, exc)
+                raise
 
     return _scope
+
+
+#: Most validation errors one 422 span lists; ``error_count`` has the total.
+_MAX_TRACED_VALIDATION_ERRORS = 20
+
+
+def _trace_validation_error(request: Request, exc: RequestValidationError) -> None:
+    """Send the field paths and error types of a 422 to Langfuse.
+
+    Only ``loc`` and ``type`` leave the service: ``input``, ``msg``, ``ctx``
+    and ``exc.body`` can all carry feedback text. No-op when
+    ``app.state.request_tracer`` is unset.
+    """
+    tracer: RequestTracePort | None = getattr(request.app.state, "request_tracer", None)
+    if tracer is None:
+        return
+    errors = exc.errors()
+    tracer.record_rejected_request(
+        reason="validation_error",
+        status_message="Request validation failed",
+        metadata={
+            "error_count": len(errors),
+            "errors": [
+                {
+                    "field": ".".join(str(part) for part in err.get("loc", ()))
+                    or "unknown",
+                    "type": err.get("type", "unknown"),
+                }
+                for err in errors[:_MAX_TRACED_VALIDATION_ERRORS]
+            ],
+        },
+    )
 
 
 def require_superuser(

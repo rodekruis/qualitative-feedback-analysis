@@ -2,7 +2,6 @@
 
 import json
 import logging
-import os
 import re
 from typing import cast
 
@@ -21,7 +20,7 @@ from tenacity import (
     wait_exponential,
 )
 
-import qfa
+from qfa.adapters.langfuse_events import emit_error_event, set_trace_attributes
 from qfa.domain import FeedbackTooLargeError, PromptInjectionDetectedError
 from qfa.domain.errors import (
     LLMBadRequestError,
@@ -578,16 +577,7 @@ class LiteLLMClient(LLMPort):
                 )
             if ctx is not None:
                 tags = [ctx.operation, "judge"] if is_judge else [ctx.operation]
-                span.set_attribute("langfuse.trace.tags", json.dumps(tags))
-                span.set_attribute(
-                    "langfuse.trace.metadata",
-                    json.dumps(
-                        {
-                            "deployed_version": qfa.__version__,
-                            "deployed_commit": os.environ.get("GIT_SHA", "unknown"),
-                        }
-                    ),
-                )
+                set_trace_attributes(span, tags)
             try:
                 response = await self._complete_impl(
                     system_message, user_message, tenant_id, response_model, timeout
@@ -611,6 +601,22 @@ class LiteLLMClient(LLMPort):
                 json.dumps({"total": response.cost}),
             )
             return response
+
+    def record_token_limit_exceeded(self, *, estimated_tokens: int, limit: int) -> None:
+        """Emit one ERROR event span for a request rejected before :meth:`complete`.
+
+        Joins the request's trace with the same tenant and tags as
+        :meth:`complete`'s span. Carries only the two token counts, never
+        request content.
+        """
+        emit_error_event(
+            self._tracer,
+            reason="token_limit_exceeded",
+            status_message=(
+                f"Estimated tokens ({estimated_tokens}) exceed limit ({limit})"
+            ),
+            metadata={"estimated_tokens": estimated_tokens, "limit": limit},
+        )
 
     async def _complete_impl(
         self,

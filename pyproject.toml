@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "qualitative-feedback-analysis"
-version = "3.4.0"
+version = "3.5.1"
 description = "The feedback analysis tool receives feedback items and analyses trends, topics and their evolution over time."
 readme = "README.md"
 license = "LicenseRef-Proprietary"
@@ -250,6 +250,7 @@ ignore_imports = [
     "qfa.api.app -> qfa.adapters.db",
     "qfa.api.app -> qfa.adapters.usage_repository",
     "qfa.api.app -> qfa.adapters.env_auth",
+    "qfa.api.app -> qfa.adapters.langfuse_events",
     "qfa.api.composition -> qfa.adapters.embedding",
     "qfa.api.composition -> qfa.adapters.presidio_anonymizer",
     "qfa.api.composition -> qfa.adapters.evaluation",

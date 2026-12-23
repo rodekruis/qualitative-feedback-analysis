@@ -15,6 +15,7 @@ the existing ``FakeLLMPort`` / ``FakeAnonymizer`` doubles from
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -32,7 +33,7 @@ from qfa.domain.models import (
     FeedbackRecordModel,
     LLMResponse,
 )
-from qfa.domain.ports import AnonymizationPort
+from qfa.domain.ports import AnonymizationPort, LLMPort
 from qfa.services.llm_call_executor import LLMCallExecutor, SlotTiming
 from qfa.settings import LLM_RETRY_BUDGET_MULTIPLIER, OrchestratorSettings
 
@@ -199,6 +200,27 @@ class TestCheckTokenLimit:
         executor = _make_executor(settings=settings, max_total_tokens=10)
 
         executor.check_token_limit("", "x" * (10 * settings.chars_per_token))
+
+    def test_over_budget_is_recorded_on_the_llm_port(self):
+        """No LLM call follows a rejection, so this is its only Langfuse trace."""
+        llm = MagicMock(spec=LLMPort)
+        settings = OrchestratorSettings()
+        executor = _make_executor(llm=llm, settings=settings, max_total_tokens=10)
+
+        with pytest.raises(FeedbackTooLargeError):
+            executor.check_token_limit("", "x" * (11 * settings.chars_per_token))
+
+        llm.record_token_limit_exceeded.assert_called_once_with(
+            estimated_tokens=11, limit=10
+        )
+
+    def test_within_budget_records_nothing(self):
+        llm = MagicMock(spec=LLMPort)
+        executor = _make_executor(llm=llm, max_total_tokens=MAX_TOKENS)
+
+        executor.check_token_limit("system", "user")
+
+        llm.record_token_limit_exceeded.assert_not_called()
 
 
 class TestAnonymizeRecordsAndPrompt:

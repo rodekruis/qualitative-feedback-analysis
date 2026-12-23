@@ -19,6 +19,7 @@ from qfa.adapters.db import (
     create_session_factory,
 )
 from qfa.adapters.env_auth import EnvironmentAuthLookupAdapter
+from qfa.adapters.langfuse_events import LangfuseRequestTracer
 from qfa.adapters.llm_client import LiteLLMClient
 from qfa.adapters.tracking_llm import TrackingLLMAdapter
 from qfa.adapters.usage_repository import SqlAlchemyUsageRepository
@@ -947,6 +948,10 @@ def _make_lifespan(llm_factory: LLMFactory):
         # a second Langfuse push — and republished as-is for GET /v1/health.
         app.state.prompt_versions = services.prompt_versions
         app.state.background_judges = services.background_judges
+        # Traces 422s on the LLM routes; see call_scope_for.
+        app.state.request_tracer = LangfuseRequestTracer(
+            build_langfuse_tracer(LangfuseSettings())
+        )
 
         yield
 

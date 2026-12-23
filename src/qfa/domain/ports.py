@@ -143,6 +143,29 @@ class LLMPort(Protocol):
         """
         ...
 
+    def record_token_limit_exceeded(self, *, estimated_tokens: int, limit: int) -> None:
+        """Trace a request rejected for size before any :meth:`complete` call.
+
+        Called just before ``FeedbackTooLargeError`` is raised, so the
+        rejection is visible in Langfuse although no LLM call happens.
+        Must not raise. The default does nothing, for test doubles.
+        """
+        return None
+
+
+class RequestTracePort(Protocol):
+    """Port for tracing a request that the API rejects before any LLM call."""
+
+    def record_rejected_request(
+        self, *, reason: str, status_message: str, metadata: Mapping[str, object]
+    ) -> None:
+        """Trace one rejection in the trace of the active request.
+
+        ``reason`` is the span-name suffix, for example ``validation_error``.
+        ``metadata`` must hold no request content. Must not raise.
+        """
+        ...
+
 
 class PromptPort(Protocol):
     """Port for mirroring hardcoded system prompts to Langfuse for versioning.

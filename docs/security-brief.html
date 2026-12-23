@@ -1,3 +1,7 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Feedback Analysis Security Brief</title>
 <style>
   :root{
@@ -62,6 +66,7 @@
     line-height:1.42;
     display:flex;
     justify-content:center;
+    overflow-wrap:break-word;
   }
 
   .sheet{
@@ -149,7 +154,7 @@
 
   .grid{
     display:grid;
-    grid-template-columns:repeat(3,1fr);
+    grid-template-columns:repeat(3,minmax(0,1fr));
     gap:1rem 1.2rem;
   }
 
@@ -193,13 +198,11 @@
     font-family:ui-monospace,"SF Mono","Cascadia Code","Roboto Mono",monospace;
     font-size:.62rem;
     color:var(--ink-faint);
-    white-space:nowrap;
   }
 
   .card li a{
     color:var(--accent-ink);
     font-size:.68rem;
-    white-space:nowrap;
   }
 
   footer{
@@ -216,7 +219,7 @@
   }
 
   @media (max-width:720px){
-    .grid{grid-template-columns:1fr 1fr;}
+    .grid{grid-template-columns:repeat(2,minmax(0,1fr));}
     header.masthead{flex-direction:column;align-items:flex-start;}
     header.masthead .meta{text-align:left;}
   }
@@ -226,24 +229,27 @@
     .sheet{padding:1.4rem 1.3rem;}
   }
 
-  @page{ size:A4; margin:9mm 11mm; }
+  /* No page size: the browser's paper setting (A4 or Letter) wins.
+     Sections may continue on the next page instead of being shrunk to fit. */
+  @page{ margin:12mm; }
   @media print{
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]){
+      --sheet:#fff; --ink:#211a1a; --ink-soft:#3f3534; --ink-faint:#6b5f5d;
+      --accent:#b3181f; --accent-ink:#7d1015; --line:#ddd4d2;
+      --lead-bg:#fbf1f0; --lead-border:#eac6c4;
+    }
     html,body{background:#fff;}
-    body{padding:0;font-size:9.6px;line-height:1.32;}
-    .sheet{box-shadow:none;border:none;border-top:3px solid var(--accent);max-width:100%;padding:0;}
+    body{display:block;padding:0;font-size:9.6px;line-height:1.32;}
+    .sheet{box-shadow:none;border:none;border-top:3px solid var(--accent);max-width:none;padding:0;}
     header.masthead{padding-bottom:.5rem;margin-bottom:.7rem;}
     header.masthead .title-block h1{font-size:1.34rem;}
     header.masthead .title-block p{font-size:.78rem;}
-    .lead{padding:.55rem .75rem;margin-bottom:.8rem;}
+    .lead{padding:.55rem .75rem;margin-bottom:.8rem;break-inside:avoid;}
     .lead p{font-size:.78rem;}
-    .residency{padding:.55rem .75rem;margin-top:.8rem;}
-    .residency h2{font-size:.78rem;}
-    .residency p{font-size:.78rem;}
-    .residency .src{font-size:.62rem;}
-    .grid{gap:.55rem .85rem;}
-    .card{padding-top:.4rem;break-inside:avoid;page-break-inside:avoid;}
-    .card h2{font-size:.78rem;margin-bottom:.3rem;}
-    .card li{font-size:.665rem;margin-bottom:.28rem;line-height:1.32;}
+    .grid{display:block;columns:2;column-gap:1.2rem;}
+    .card{padding-top:.4rem;margin-bottom:.8rem;}
+    .card h2{font-size:.78rem;margin-bottom:.3rem;break-after:avoid;}
+    .card li{font-size:.7rem;margin-bottom:.28rem;line-height:1.35;break-inside:avoid;}
     footer{margin-top:.8rem;padding-top:.4rem;font-size:.62rem;}
   }
 </style>
@@ -309,7 +315,7 @@
         <li>New images use OpenTelemetry API 1.45.1 or later to limit CPU use when parsing incoming trace headers (<a href="https://github.com/advisories/GHSA-xcq7-p3pf-p88h">CVE-2026-114603</a>). The fix takes effect when the rebuilt image is deployed.</li>
         <li>The database stores <strong>only call metadata</strong> — tenant ID, operation type, token counts, cost, latency, error class — never feedback text, prompts or model output. Queryable via a tenant-scoped usage/audit API.</li>
         <li>Application telemetry — request records, outbound-call records, exceptions and log lines — is exported to <strong>Azure Application Insights inside the same Azure subscription and region</strong>, not to any third-party log analytics service. Outbound-call records carry the parameterised database statement and the destination endpoint only, never parameter values, feedback text, prompts or model output.</li>
-        <li>Every LLM call is also traced to a <strong>self-hosted Langfuse instance</strong> for call-level debugging. These traces carry the same call metadata as the database — model, tenant ID, operation, token counts, cost, latency — and, like the database, never the feedback text, prompt or model output.</li>
+        <li>Every LLM call is also traced to a <strong>self-hosted Langfuse instance</strong> for call-level debugging. These traces carry the same call metadata as the database — model, tenant ID, operation, token counts, cost, latency — and, like the database, never the feedback text, prompt or model output. A request that the service rejects before any LLM call (too large, or a field that is not correct) is traced with the token counts, or with the field names and error types only, never the submitted values.</li>
         <li>At startup, the service also stores the text of each system prompt in Langfuse, to keep a version history. These prompts are fixed text from the code. They never contain feedback data.</li>
       </ul>
     </div>
