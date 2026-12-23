@@ -93,6 +93,7 @@ Without console access, read the same information from **Administration → Enti
 
 ### Check prerequisites
 
+- **Missing entities:** if the instance has no Insight, coding framework, community meeting or admin level entities, install the packages from the [template repository](https://github.com/rodekruis/espocrm-template-feedback-management/blob/main/guides/onboarding.md) and connect them to its feedback entity. They are maintained there, not here.
 - **Administration → Extensions** or `get_versions`: check Advanced Pack. Verify the required schema even if fields were created manually rather than installed by an extension.
 - **Administration → App Secrets**: check the [required names for each enabled flow](espo-crm.md#authentication) and the intended environment locally. Never paste values into the chat. MCP may block App Secrets and mask HTTP headers; do not copy masked headers into CSVs.
 - **Administration → Scheduled Jobs**: check the runner. If MCP blocks this screen's data, a synthetic save that completes after the zero-delay timer demonstrates that the worker ran, not that its schedule is correctly configured.
