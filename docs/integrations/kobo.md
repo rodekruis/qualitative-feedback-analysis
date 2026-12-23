@@ -72,9 +72,11 @@ In the form, open Settings > REST Services and add a service:
 |---|---|---|
 | `submission` | required | Kobo puts the submission here. QFA reads `_id`, `_xform_id_string`, `meta/rootUuid` (else `_uuid`) and the answer under `content_field`. |
 | `content_field` | `content` | The answer that holds the feedback text. A missing or empty answer is not sent to the model. A non-text answer gives 422. |
-| `coding_levels`, `max_codes`, `confidence_threshold` | as `/v1/assign-codes` | The coding framework and options. |
-| `target_fields.codes` | `qfa_codes` | Receives the code names. |
-| `target_fields.explanation` | `qfa_explanation` | Receives the explanations. |
+| `coding_levels` | read from the form | The coding framework, as in `/v1/assign-codes`. Omit it to read the framework from the form. See below. |
+| `max_codes`, `confidence_threshold` | as `/v1/assign-codes` | The coding options. |
+| `target_fields.codes` | `qfa_codes` | Receives the code names. `null` skips it. |
+| `target_fields.explanation` | `qfa_explanation` | Receives the explanations. `null` skips it. |
+| `target_fields.coding_level_1` to `_3` | none | Receive the code `id` of each level of the best code. See below. |
 
 The `X-Kobo-Token` header is required (422 without it). QFA writes to the
 Kobo server in `KOBO_SERVER_URL`, by default `https://kobo.ifrc.org`. The
@@ -95,6 +97,50 @@ minutes later:
 If the write to Kobo fails, QFA tries once more for a network error or a
 5xx status. After that, only the QFA logs show the error. Look for
 `Kobo write-back failed` with the submission id.
+
+## Fill select questions
+
+A form can hold the coding framework as up to three cascading select
+questions, for example type, category and code. A choice filter such as
+`level1=${Feedback_Type}` links each level to the level above. QFA reads the
+framework from these questions and writes the choice name of each level
+back, so the answers are valid choices.
+
+1. Leave `coding_levels` out of the wrapper.
+2. Set `coding_level_1`, `coding_level_2` and `coding_level_3` in
+   `target_fields` to the paths of the questions. Use fewer levels if the
+   form has fewer.
+3. Set `max_codes` to `1`, because a select question holds one value.
+
+```text
+{
+  "submission": %SUBMISSION%,
+  "content_field": "Feedback_Message",
+  "target_fields": {
+    "codes": null,
+    "coding_level_1": "group_ny34j28/Feedback_Type",
+    "coding_level_2": "group_ny34j28/Feedback_Category",
+    "coding_level_3": "group_ny34j28/Feedback_Code"
+  },
+  "max_codes": 1
+}
+```
+
+QFA reads the form version of the submission (`__version__`) through the
+Kobo API with the token from `X-Kobo-Token`. The permission to edit
+submissions includes the permission to view the form. QFA keeps the
+framework per form version in memory, so it reads each version once per
+process. If a submission has no version, QFA reads the deployed form each
+time.
+
+QFA writes the levels of the code with the highest confidence. A level that
+the code does not reach, no code, or a failed coding gives an empty value.
+If QFA cannot read the framework, the explanation field gets
+`QFA ERROR: could not read the coding framework of the form`, and the logs
+show `Kobo form unreadable` with the reason.
+
+You can also send `coding_levels` with the choice names as `id`. QFA then
+does not read the form.
 
 ## Limits
 

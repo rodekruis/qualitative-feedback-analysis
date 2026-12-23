@@ -193,6 +193,15 @@ class KoboJobQueueFullError(DomainError):
     """
 
 
+class KoboFormError(DomainError):
+    """Raised when QFA cannot read a coding framework from a Kobo form.
+
+    The form could not be fetched, or its select questions do not form a
+    cascade. Raised only inside the background job, so it never reaches
+    the caller: the service logs it and writes an error text.
+    """
+
+
 class KoboWriteBackError(DomainError):
     """Raised when writing results back to a Kobo submission fails.
 

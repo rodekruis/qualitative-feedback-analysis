@@ -643,10 +643,55 @@ class KoboSubmissionTarget(BaseModel):
     api_token: SecretStr = Field(
         description="Kobo API token of a user with ``change_submissions`` on the form."
     )
-    codes_field: str = Field(description="Form field that receives the code names.")
-    explanation_field: str = Field(
-        description="Form field that receives the explanations."
+    codes_field: str | None = Field(
+        description="Form field that receives the code names; ``None`` skips it."
     )
+    explanation_field: str | None = Field(
+        description="Form field that receives the explanations; ``None`` skips it."
+    )
+    level_fields: tuple[str | None, str | None, str | None] = Field(
+        default=(None, None, None),
+        description=(
+            "Form fields that receive the level 1, 2 and 3 code ids of the "
+            "best code, for select questions whose choice names are the ids."
+        ),
+    )
+
+
+class KoboFormChoice(BaseModel):
+    """One choice of a choice list in a Kobo form."""
+
+    model_config = ConfigDict(frozen=True)
+
+    list_name: str
+    name: str = Field(description="Stored in the submission when chosen.")
+    label: str = Field(description="First translation of the label.")
+    columns: dict[str, str] = Field(
+        default_factory=dict,
+        description="Extra choice columns that choice filters use, e.g. ``level1``.",
+    )
+
+
+class KoboFormSelectQuestion(BaseModel):
+    """A select question of a Kobo form."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str = Field(description="Key in the submission, e.g. ``group/question``.")
+    name: str = Field(description="Name that ``${...}`` in a choice filter uses.")
+    list_name: str
+    choice_filter: str | None = Field(
+        default=None, description="As written in the form, e.g. ``level1=${type}``."
+    )
+
+
+class KoboForm(BaseModel):
+    """The parts of a Kobo form that a coding framework is read from."""
+
+    model_config = ConfigDict(frozen=True)
+
+    select_questions: tuple[KoboFormSelectQuestion, ...]
+    choices: tuple[KoboFormChoice, ...]
 
 
 class KoboCodingRequestModel(BaseModel):
@@ -654,11 +699,24 @@ class KoboCodingRequestModel(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    coding_request: CodingAssignmentRequestModel | None = Field(
+    feedback_record: FeedbackRecordModel | None = Field(
         description=(
             "``None`` when the submission's feedback text is empty: no LLM "
             "call is made and only the empty-text explanation is written."
         ),
+    )
+    coding_levels: CodingFramework | None = Field(
+        description=(
+            "``None`` to read the framework from the select questions in "
+            "``target.level_fields`` of the submission's form version."
+        ),
+    )
+    max_codes: int = Field(ge=1, le=50)
+    confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+    tenant_id: str
+    form_version: str | None = Field(
+        default=None,
+        description="Kobo ``__version__`` of the submission; ``None`` reads the deployed form.",
     )
     target: KoboSubmissionTarget
 

@@ -13,6 +13,7 @@ from typing import Protocol, runtime_checkable
 from qfa.domain.models import (
     AuthKeyInfo,
     KeyCreationResponse,
+    KoboForm,
     KoboSubmissionTarget,
     LLMResponse,
     PromptRef,
@@ -334,7 +335,22 @@ class AnonymizationPort(Protocol):
 
 
 class KoboPort(Protocol):
-    """Port for writing results back to a KoboToolbox submission (ADR-028)."""
+    """Port for reading a KoboToolbox form and writing results back (ADR-028)."""
+
+    async def fetch_form(
+        self, target: KoboSubmissionTarget, version: str | None
+    ) -> KoboForm:
+        """Read the select questions and choices of the target's form.
+
+        ``version`` is the submission's ``__version__``; ``None`` reads the
+        deployed version.
+
+        Raises
+        ------
+        KoboFormError
+            If Kobo refuses the request or stays unreachable.
+        """
+        ...
 
     async def write_submission_fields(
         self,

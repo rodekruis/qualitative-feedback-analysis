@@ -303,6 +303,49 @@ ASSIGN_CODES_EXAMPLES: dict[str, Example] = {
     },
 }
 
+_KOBO_SUBMISSION: dict[str, Any] = {
+    "_id": 42,
+    "_uuid": "1f0c2a8e-5b7d-4c1e-9a3f-6d2b8e4c7a10",
+    "_xform_id_string": "aGJoyKr2s8AwoKsL2YLxZX",
+    "__version__": "vQ7nT3kXo9LmPz2RcYw4Bd",
+    "meta/rootUuid": "uuid:1f0c2a8e-5b7d-4c1e-9a3f-6d2b8e4c7a10",
+    "Feedback_Message": (
+        "We walked two hours to the clinic and then it was closed. Nobody"
+        " told us the opening days changed."
+    ),
+}
+
+KOBO_ASSIGN_CODES_EXAMPLES: dict[str, Example] = {
+    "framework_from_form": {
+        "summary": "Read the framework from the form's select questions",
+        "description": (
+            "Kobo replaces ``%SUBMISSION%`` in the REST service wrapper with the"
+            " submission. QFA reads the choice lists of the three questions and"
+            " writes the chosen code ids back into them."
+        ),
+        "value": {
+            "submission": _KOBO_SUBMISSION,
+            "content_field": "Feedback_Message",
+            "target_fields": {
+                "codes": None,
+                "coding_level_1": "group_ny34j28/Feedback_Type",
+                "coding_level_2": "group_ny34j28/Feedback_Category",
+                "coding_level_3": "group_ny34j28/Feedback_Code",
+            },
+            "max_codes": 1,
+        },
+    },
+    "framework_in_wrapper": {
+        "summary": "Send the framework in the wrapper",
+        "value": {
+            "submission": _KOBO_SUBMISSION,
+            "content_field": "Feedback_Message",
+            "coding_levels": _assign_codes_simple[0]["coding_levels"],
+            "max_codes": 3,
+        },
+    },
+}
+
 DETECT_SENSITIVE_EXAMPLES: dict[str, Example] = {
     "sensitive": {
         "summary": "Feedback that reports misconduct",

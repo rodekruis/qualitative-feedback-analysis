@@ -22,7 +22,7 @@ Langfuse.
 
 1. A separate route, `POST /v1/kobo/assign-codes`, takes the Kobo wrapper
    `{"submission": %SUBMISSION%, ...}`. `/v1/assign-codes` does not change.
-   Both routes build the domain request with one helper and call the same
+   Both routes translate the framework with one helper and call the same
    `CodingService.assign_codes`.
 2. The route checks the request and returns `202` before any LLM call.
    `KoboCodingService` runs the coding and the write-back in a task on its
@@ -42,13 +42,19 @@ Langfuse.
 5. Kobo sends the Kobo API token in the `X-Kobo-Token` header of each call.
    QFA does not store or log it. Teams use a dedicated Kobo user that has
    only `change_submissions` on the forms that use QFA.
-6. QFA writes only to the Kobo server in `KOBO_SERVER_URL` (default
+6. QFA calls only the Kobo server in `KOBO_SERVER_URL` (default
    `https://kobo.ifrc.org`, the server of all current forms). The request
    cannot name a server, so a caller cannot make QFA send the token or a
    request to another host. `KoboClient` does not follow redirects.
-7. The record id is `meta/rootUuid`, because Kobo gives a submission a new
+7. A form can hold its framework as cascading select questions. If the
+   wrapper has no `coding_levels`, QFA reads the form version of the
+   submission (`GET /api/v2/assets/{uid}/versions/{__version__}/`) with the
+   same token and builds the framework from the choice lists. The choice
+   filters give the links between levels. QFA writes the choice name of
+   each level back, and keeps the framework per form version in memory.
+8. The record id is `meta/rootUuid`, because Kobo gives a submission a new
    `_uuid` on every edit, including our own write-back.
-8. After the 202, errors cannot reach the caller. A coding error writes
+9. After the 202, errors cannot reach the caller. A coding error writes
    `QFA ERROR: coding failed (request id …)` to the explanation field. A
    failed write is retried once for a network error or a 5xx status, and
    is then only logged.
@@ -65,6 +71,9 @@ Langfuse.
 - **Kobo tokens stored per tenant in QFA.** Safer than a token in the Kobo
   project, but it needs encrypted storage and an admin route. Rejected for
   the first version.
+- **The framework only in the wrapper.** No call to Kobo, but the wrapper
+  must be built again whenever the choices of the form change. Kept as an
+  option, not as the only way.
 - **A server URL in the request, with an address check.** Lets a form use
   any Kobo server, but QFA then calls a host that the caller chooses. The
   check must refuse private addresses, and it cannot stop DNS rebinding. All

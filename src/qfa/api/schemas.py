@@ -846,15 +846,19 @@ class ApiCodingFramework(BaseModel):
 class ApiCodingOptions(BaseModel):
     """Coding fields shared by ``/v1/assign-codes`` and ``/v1/kobo/assign-codes``."""
 
-    coding_levels: ApiCodingFramework = Field(
-        description="Hierarchical coding framework.",
-    )
-
     max_codes: int = Field(default=1, ge=1, le=50)
     confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
-class ApiAssignCodesRequest(ApiCodingOptions, ApiSingleInferenceRequestBase):
+class _ApiRequiredCodingLevels(BaseModel):
+    coding_levels: ApiCodingFramework = Field(
+        description="Hierarchical coding framework.",
+    )
+
+
+class ApiAssignCodesRequest(
+    ApiCodingOptions, _ApiRequiredCodingLevels, ApiSingleInferenceRequestBase
+):
     """Request body for ``POST /v1/assign-codes``."""
 
     model_config = ConfigDict(
@@ -967,31 +971,77 @@ class ApiKoboSubmission(BaseModel):
         alias="meta/rootUuid",
         description="Stable across edits; used as the record id when present.",
     )
+    version: str | None = Field(
+        default=None,
+        alias="__version__",
+        description="Form version; selects the form that the framework is read from.",
+    )
 
 
 class ApiKoboTargetFields(BaseModel):
-    """Form fields that receive the results.
+    """Form fields that receive the results; ``null`` skips a field.
 
-    The form needs hidden or calculate questions with these names, or Kobo
-    stores the values but shows them in no table or export.
+    The form needs questions with these names, or Kobo stores the values but
+    shows them in no table or export. Group questions use ``group/question``.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    codes: str = Field(
+    codes: str | None = Field(
         default="qfa_codes",
         min_length=1,
         description="Receives the code names, e.g. ``Water > Distribution; Health``.",
     )
-    explanation: str = Field(
+    explanation: str | None = Field(
         default="qfa_explanation",
         min_length=1,
         description="Receives the numbered explanations, or the no-code or error text.",
     )
+    coding_level_1: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Receives the level 1 code ``id`` of the best code. For a select "
+            "question, use the choice names as ids in ``coding_levels``."
+        ),
+    )
+    coding_level_2: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Receives the level 2 code ``id`` of the best code.",
+    )
+    coding_level_3: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Receives the level 3 code ``id`` of the best code.",
+    )
+
+    @model_validator(mode="after")
+    def _writes_at_least_one_field(self) -> Self:
+        if not any(
+            (
+                self.codes,
+                self.explanation,
+                self.coding_level_1,
+                self.coding_level_2,
+                self.coding_level_3,
+            )
+        ):
+            raise ValueError("target_fields must name at least one field")
+        return self
 
 
 class ApiKoboAssignCodesRequest(ApiCodingOptions):
     """Request body for ``POST /v1/kobo/assign-codes``: the Kobo REST service wrapper."""
+
+    coding_levels: ApiCodingFramework | None = Field(
+        default=None,
+        description=(
+            "Hierarchical coding framework. Omit it to read the framework from "
+            "the select questions in ``target_fields.coding_level_1`` to ``_3`` "
+            "of the submission's form."
+        ),
+    )
 
     submission: ApiKoboSubmission = Field(description="``%SUBMISSION%``.")
     content_field: str = Field(
@@ -1000,6 +1050,26 @@ class ApiKoboAssignCodesRequest(ApiCodingOptions):
         description="Submission key that holds the feedback text.",
     )
     target_fields: ApiKoboTargetFields = Field(default_factory=ApiKoboTargetFields)
+
+    @model_validator(mode="after")
+    def _framework_has_a_source(self) -> Self:
+        if self.coding_levels is not None:
+            return self
+        fields = self.target_fields
+        present = [
+            level is not None
+            for level in (
+                fields.coding_level_1,
+                fields.coding_level_2,
+                fields.coding_level_3,
+            )
+        ]
+        if not present[0] or present != sorted(present, reverse=True):
+            raise ValueError(
+                "without coding_levels, target_fields.coding_level_1 is required "
+                "and the level fields must not skip a level"
+            )
+        return self
 
     @model_validator(mode="after")
     def _content_is_text(self) -> Self:

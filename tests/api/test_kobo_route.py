@@ -22,6 +22,7 @@ def _submission(**answers) -> dict:
         "_uuid": "edited-uuid",
         "_xform_id_string": "aBc123",
         "meta/rootUuid": "uuid:root",
+        "__version__": "vVersion1",
         "meta/instanceID": "uuid:edited",
         "_submission_time": "2026-12-18T10:00:00",
         **answers,
@@ -76,14 +77,15 @@ async def test_maps_submission_to_coding_request(
     )
 
     [accepted] = fake_kobo_coding_service.accepted
-    coding = accepted.coding_request
-    assert coding is not None
-    assert coding.feedback_record.id == "uuid:root"
-    assert coding.feedback_record.content == "The queue was three hours long."
-    assert coding.coding_levels.root_codes[0].children[0].children[0].id == "1.1.1"
-    assert coding.max_codes == 3
-    assert coding.confidence_threshold == 0.5
-    assert coding.tenant_id == FAKE_TENANT_ID
+    assert accepted.feedback_record is not None
+    assert accepted.feedback_record.id == "uuid:root"
+    assert accepted.feedback_record.content == "The queue was three hours long."
+    assert accepted.coding_levels is not None
+    assert accepted.coding_levels.root_codes[0].children[0].children[0].id == "1.1.1"
+    assert accepted.max_codes == 3
+    assert accepted.confidence_threshold == 0.5
+    assert accepted.tenant_id == FAKE_TENANT_ID
+    assert accepted.form_version == "vVersion1"
     target = accepted.target
     assert target.asset_uid == "aBc123"
     assert target.submission_id == 42
@@ -107,8 +109,8 @@ async def test_content_field_and_target_fields_can_be_group_paths(
     await client.post(PATH, json=body, headers=_headers())
 
     [accepted] = fake_kobo_coding_service.accepted
-    assert accepted.coding_request is not None
-    assert accepted.coding_request.feedback_record.content == "No soap at the clinic."
+    assert accepted.feedback_record is not None
+    assert accepted.feedback_record.content == "No soap at the clinic."
     assert accepted.target.codes_field == "grp/codes"
     assert accepted.target.explanation_field == "grp/why"
 
@@ -123,8 +125,8 @@ async def test_falls_back_to_uuid_without_root_uuid(
     await client.post(PATH, json=_body(submission=submission), headers=_headers())
 
     [accepted] = fake_kobo_coding_service.accepted
-    assert accepted.coding_request is not None
-    assert accepted.coding_request.feedback_record.id == "edited-uuid"
+    assert accepted.feedback_record is not None
+    assert accepted.feedback_record.id == "edited-uuid"
 
 
 @pytest.mark.asyncio
@@ -139,7 +141,7 @@ async def test_missing_or_empty_text_is_accepted_without_coding(
 
     assert resp.status_code == 202
     [accepted] = fake_kobo_coding_service.accepted
-    assert accepted.coding_request is None
+    assert accepted.feedback_record is None
 
 
 @pytest.mark.asyncio
@@ -192,3 +194,91 @@ async def test_full_queue_is_503(test_app, client) -> None:
 
     assert resp.status_code == 503
     assert resp.json()["error"]["code"] == "kobo_queue_full"
+
+
+@pytest.mark.asyncio
+async def test_level_target_fields_map_to_the_target(
+    client, fake_kobo_coding_service
+) -> None:
+    """Select questions in a group receive the code ids; ``null`` skips a field."""
+    resp = await client.post(
+        PATH,
+        json=_body(
+            target_fields={
+                "codes": None,
+                "explanation": None,
+                "coding_level_1": "grp/Feedback_Type",
+                "coding_level_2": "grp/Feedback_Category",
+                "coding_level_3": "grp/Feedback_Code",
+            }
+        ),
+        headers=_headers(),
+    )
+
+    assert resp.status_code == 202
+    [accepted] = fake_kobo_coding_service.accepted
+    assert accepted.target.codes_field is None
+    assert accepted.target.explanation_field is None
+    assert accepted.target.level_fields == (
+        "grp/Feedback_Type",
+        "grp/Feedback_Category",
+        "grp/Feedback_Code",
+    )
+
+
+@pytest.mark.asyncio
+async def test_target_fields_without_any_field_is_422(client) -> None:
+    """A request that writes nothing is refused before the 202."""
+    resp = await client.post(
+        PATH,
+        json=_body(target_fields={"codes": None, "explanation": None}),
+        headers=_headers(),
+    )
+
+    assert resp.status_code == 422
+
+
+LEVELS = {
+    "codes": None,
+    "coding_level_1": "grp/Feedback_Type",
+    "coding_level_2": "grp/Feedback_Category",
+    "coding_level_3": "grp/Feedback_Code",
+}
+
+
+@pytest.mark.asyncio
+async def test_without_coding_levels_the_framework_comes_from_the_form(
+    client, fake_kobo_coding_service
+) -> None:
+    """Without ``coding_levels`` the service reads the framework from the form."""
+    body = _body(target_fields=LEVELS)
+    del body["coding_levels"]
+
+    resp = await client.post(PATH, json=body, headers=_headers())
+
+    assert resp.status_code == 202
+    [accepted] = fake_kobo_coding_service.accepted
+    assert accepted.coding_levels is None
+    assert accepted.form_version == "vVersion1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target_fields",
+    [
+        {},
+        {"coding_level_2": "grp/Feedback_Category"},
+        {"coding_level_1": "grp/Feedback_Type", "coding_level_3": "grp/Feedback_Code"},
+    ],
+    ids=["no-levels", "no-level-1", "skips-level-2"],
+)
+async def test_without_coding_levels_the_level_fields_must_be_complete(
+    client, target_fields
+) -> None:
+    """The framework is read from levels 1 to N, so a gap cannot be placed."""
+    body = _body(target_fields=target_fields)
+    del body["coding_levels"]
+
+    resp = await client.post(PATH, json=body, headers=_headers())
+
+    assert resp.status_code == 422

@@ -22,6 +22,7 @@ from qfa.api.openapi_examples import (
     ANALYZE_BULK_EXAMPLES,
     ASSIGN_CODES_EXAMPLES,
     DETECT_SENSITIVE_EXAMPLES,
+    KOBO_ASSIGN_CODES_EXAMPLES,
     SUMMARIZE_BULK_EXAMPLES,
     SUMMARIZE_COMMUNITY_MEETING_EXAMPLES,
     SUMMARIZE_EXAMPLES,
@@ -34,8 +35,8 @@ from qfa.api.schemas import (
     ApiAssignCodesRequest,
     ApiAssignCodesResponse,
     ApiAssignedCode,
+    ApiCodingFramework,
     ApiCodingNode,
-    ApiCodingOptions,
     ApiCodingTrendCell,
     ApiCodingTrends,
     ApiCommunityMeetingRecordMetadata,
@@ -96,19 +97,22 @@ def _to_domain_coding_node(node: ApiCodingNode) -> CodingNode:
     )
 
 
+def _to_domain_framework(framework: ApiCodingFramework) -> CodingFramework:
+    """Translate the framework of both assign-codes routes."""
+    return CodingFramework(
+        root_codes=[_to_domain_coding_node(n) for n in framework.root_codes]
+    )
+
+
 def _to_coding_request(
     feedback_record: FeedbackRecordModel,
-    options: ApiCodingOptions,
+    options: ApiAssignCodesRequest,
     tenant_id: str,
 ) -> CodingAssignmentRequestModel:
-    """Build the domain request shared by both assign-codes routes."""
+    """Build the domain request of ``/v1/assign-codes``."""
     return CodingAssignmentRequestModel(
         feedback_record=feedback_record,
-        coding_levels=CodingFramework(
-            root_codes=[
-                _to_domain_coding_node(n) for n in options.coding_levels.root_codes
-            ]
-        ),
+        coding_levels=_to_domain_framework(options.coding_levels),
         max_codes=options.max_codes,
         confidence_threshold=options.confidence_threshold,
         tenant_id=tenant_id,
@@ -607,10 +611,12 @@ async def assign_codes(
     "/v1/kobo/assign-codes",
     response_model=ApiKoboAssignCodesResponse,
     status_code=202,
-    tags=["Integrations"],
+    tags=["Single Inference"],
 )
 async def kobo_assign_codes(
-    body: ApiKoboAssignCodesRequest,
+    body: Annotated[
+        ApiKoboAssignCodesRequest, Body(openapi_examples=KOBO_ASSIGN_CODES_EXAMPLES)
+    ],
     request: Request,
     x_kobo_token: Annotated[str, Header(min_length=1)],
     tenant: TenantApiKey = Depends(authenticate_request),
@@ -628,33 +634,44 @@ async def kobo_assign_codes(
     - ``target_fields.codes`` gets the code names, separated by semicolons;
     - ``target_fields.explanation`` gets the numbered explanations, the
       ``NO CODING APPLIED.`` text, or a ``QFA ERROR:`` line with the request
-      id when the coding failed.
+      id when the coding failed;
+    - ``target_fields.coding_level_1`` to ``_3`` get the code ids of the
+      best code, or ``""`` when no code applies.
 
     A failed write is only logged. The record id sent to the model is
     ``meta/rootUuid`` (``_uuid`` when absent).
     """
     submission = body.submission
     text = body.feedback_text
-    coding_request = (
-        _to_coding_request(
-            FeedbackRecordModel(
-                id=submission.root_uuid or submission.uuid, content=text
-            ),
-            body,
-            tenant.tenant_id,
-        )
-        if text
-        else None
-    )
     await kobo_coding.accept(
         KoboCodingRequestModel(
-            coding_request=coding_request,
+            feedback_record=(
+                FeedbackRecordModel(
+                    id=submission.root_uuid or submission.uuid, content=text
+                )
+                if text
+                else None
+            ),
+            coding_levels=(
+                _to_domain_framework(body.coding_levels)
+                if body.coding_levels is not None
+                else None
+            ),
+            max_codes=body.max_codes,
+            confidence_threshold=body.confidence_threshold,
+            tenant_id=tenant.tenant_id,
+            form_version=submission.version,
             target=KoboSubmissionTarget(
                 asset_uid=submission.xform_id_string,
                 submission_id=submission.id,
                 api_token=x_kobo_token,
                 codes_field=body.target_fields.codes,
                 explanation_field=body.target_fields.explanation,
+                level_fields=(
+                    body.target_fields.coding_level_1,
+                    body.target_fields.coding_level_2,
+                    body.target_fields.coding_level_3,
+                ),
             ),
         )
     )

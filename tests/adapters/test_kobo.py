@@ -1,4 +1,4 @@
-"""Tests for ``KoboClient``: the write-back request and its retry rules (ADR-028)."""
+"""Tests for ``KoboClient``: reading a form, writing back, and retries (ADR-028)."""
 
 import json
 
@@ -7,7 +7,7 @@ import pytest
 from pydantic import SecretStr
 
 from qfa.adapters.kobo import KoboClient
-from qfa.domain.errors import KoboWriteBackError
+from qfa.domain.errors import KoboFormError, KoboWriteBackError
 from qfa.domain.models import KoboSubmissionTarget
 
 SERVER = "https://kobo.ifrc.org"
@@ -126,3 +126,129 @@ async def test_write_fails_when_kobo_reports_a_failed_submission() -> None:
 
     with pytest.raises(KoboWriteBackError):
         await _client(handler).write_submission_fields(_target(), {"a": "b"})
+
+
+VERSION = "vAbC123"
+ASSET = f"{SERVER}/api/v2/assets/aBc123/"
+CONTENT = {
+    "survey": [
+        {"type": "text", "name": "Feedback_Message", "$xpath": "Feedback_Message"},
+        {"type": "begin_group", "name": "grp", "$xpath": "grp"},
+        {
+            "type": "select_one",
+            "$autoname": "Feedback_Type",
+            "select_from_list_name": "type",
+            "$xpath": "grp/Feedback_Type",
+        },
+        {
+            "type": "select_one",
+            "name": "Feedback_Category",
+            "select_from_list_name": "category",
+            "choice_filter": "level1=${Feedback_Type}",
+        },
+        {"type": "end_group"},
+    ],
+    "choices": [
+        {"list_name": "type", "name": "report", "label": ["Report", "Rapport"]},
+        {
+            "list_name": "category",
+            "$autovalue": "barriers_to_access",
+            "label": ["Barriers to access"],
+            "level1": "report",
+            "$kuid": "x1",
+        },
+    ],
+}
+
+
+def _routes(table: dict[str, httpx.Response]):
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return table.get(str(request.url), httpx.Response(404))
+
+    return handler, seen
+
+
+@pytest.mark.asyncio
+async def test_fetch_form_reads_the_submission_version() -> None:
+    """Questions, group paths, filters and choice columns come from ``content``."""
+    handler, seen = _routes(
+        {f"{ASSET}versions/{VERSION}/": httpx.Response(200, json={"content": CONTENT})}
+    )
+
+    form = await _client(handler).fetch_form(_target(), VERSION)
+
+    assert seen == [f"{ASSET}versions/{VERSION}/"]
+    assert [
+        (q.path, q.name, q.list_name, q.choice_filter) for q in form.select_questions
+    ] == [
+        ("grp/Feedback_Type", "Feedback_Type", "type", None),
+        (
+            "grp/Feedback_Category",
+            "Feedback_Category",
+            "category",
+            "level1=${Feedback_Type}",
+        ),
+    ]
+    assert [(c.list_name, c.name, c.label, c.columns) for c in form.choices] == [
+        ("type", "report", "Report", {}),
+        ("category", "barriers_to_access", "Barriers to access", {"level1": "report"}),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("version", [None, "vOld", "../../other"])
+async def test_fetch_form_falls_back_to_the_deployed_version(version) -> None:
+    """A missing, unknown (404) or malformed version reads the deployed form."""
+    handler, seen = _routes(
+        {
+            ASSET: httpx.Response(200, json={"deployed_version_id": "vDeployed"}),
+            f"{ASSET}versions/vDeployed/": httpx.Response(
+                200, json={"content": CONTENT}
+            ),
+        }
+    )
+
+    form = await _client(handler).fetch_form(_target(), version)
+
+    assert len(form.select_questions) == 2
+    assert seen[-2:] == [ASSET, f"{ASSET}versions/vDeployed/"]
+    assert not any("other" in url for url in seen)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("table", "message"),
+    [
+        ({f"{ASSET}versions/{VERSION}/": httpx.Response(403)}, "HTTP 403"),
+        ({}, "HTTP 404"),
+        (
+            {ASSET: httpx.Response(200, json={"deployed_version_id": None})},
+            "no deployed",
+        ),
+        (
+            {f"{ASSET}versions/{VERSION}/": httpx.Response(200, text="<html>")},
+            "without JSON",
+        ),
+    ],
+    ids=["refused", "not-found", "never-deployed", "not-json"],
+)
+async def test_fetch_form_errors(table, message) -> None:
+    handler, _seen = _routes(table)
+
+    with pytest.raises(KoboFormError, match=message):
+        await _client(handler).fetch_form(_target(), VERSION)
+
+
+@pytest.mark.asyncio
+async def test_fetch_form_retries_once_after_5xx() -> None:
+    statuses = iter([503, 200])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(next(statuses), json={"content": CONTENT})
+
+    form = await _client(handler).fetch_form(_target(), VERSION)
+
+    assert len(form.choices) == 2
