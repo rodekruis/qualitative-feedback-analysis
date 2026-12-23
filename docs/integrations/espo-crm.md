@@ -60,33 +60,64 @@ so a running Espo daemon or cron is required to continue the flow. Until the
 worker picks it up, the status stays `requested` (Insight: `queued`).
 Verify the timer is present after import; older exports may not contain it.
 
-1. In **Administration > Job Settings**, enable **Jobs Run in Parallel**.
-   Parallel jobs require a supported Unix-like environment and PHP's `pcntl`
-   and `posix` extensions.
-2. Set `bpmnRunInParallel` to `true`. Both this setting and parallel jobs are
-   needed for parallel BPM processing. Advanced Pack 3.10 or later is required.
-3. Set `jobPeriodForReadyNotStarted` to a value that accommodates the expected
-   wait for a worker. **600 seconds** is a starting point tested on dev2, not a
-   capacity limit. A longer timeout also delays detection of jobs that never
-   start. It does not increase concurrency or the HTTP request timeout.
+#### Configure settings with the script
 
-For EspoCRM 10.0 or later, run these commands from the Espo application directory:
+Run [`configure-qfa.sh`](https://github.com/rodekruis/qualitative-feedback-analysis/blob/main/scripts/espo_crm/configure-qfa.sh)
+on the EspoCRM VM, or paste it into Azure **Run command → RunShellScript**. It
+sets these instance-wide EspoCRM values:
 
-```sh
-php command.php config:set bpmnRunInParallel true --type=bool
-php command.php config:set jobPeriodForReadyNotStarted 600 --type=int
-php command.php config:get bpmnRunInParallel --json
-php command.php config:get jobPeriodForReadyNotStarted --json
-```
+| Setting | Value | Notes |
+|---|---:|---|
+| `jobRunInParallel` | `true` | Requires a supported Unix-like environment and PHP's `pcntl` and `posix` extensions. |
+| `bpmnRunInParallel` | `true` | Requires parallel jobs and Advanced Pack 3.10 or later. |
+| `jobPeriodForReadyNotStarted` | `600` seconds | Starting point tested on dev2, not a capacity limit. Longer values delay detection of jobs that never start. |
+| `workflowSendRequestTimeout` | `230` seconds | A bulk request for a few hundred records takes 1–2 minutes. |
 
-For older versions, add these values to `data/config.php` or
-`data/config-internal.php`; see Espo's
-[configuration guide](https://docs.espocrm.com/administration/config-params/).
-Do not put the same setting in both files. Persist changes in the deployment,
-verify the effective values in every scheduler container, and clear the cache
-or restart scheduler processes if needed. Avoid printing full config files,
-which may contain secrets. The Ready timeout default was 60 seconds in EspoCRM
-10.0.11; check the default and applicable configuration when upgrading.
+It also enables [Administration → App Log](https://docs.espocrm.com/administration/log/#admin-ui)
+by default for troubleshooting. Set `ENABLE_APP_LOG=0` to leave logging
+unchanged. App Log requires EspoCRM 8.3 or later; the script does not change log
+levels or enable trace or SQL logging.
+
+Parallel processing affects all background jobs and can increase instance load.
+Test with representative work and monitor resources before enabling it in
+production.
+
+The script checks that the selected Docker daemon container is running and
+shares the Espo data directory. It reports PHP's CLI `memory_limit`; the target
+is `512M`, but the script does not change it, and CLI configuration may differ
+from web PHP/FPM. Verify the web and daemon PHP limits separately. Also check
+that Advanced Pack is version 3.10 or later in **Administration → Extensions**
+before applying. The script prints a reminder but does not check the version.
+
+The script starts with these two lines. For the
+[standard installer](https://github.com/rodekruis/EspoCRM-knowledge-base/wiki/Installation#installation-from-script)
+they are the only ones you edit. Remove **everything** after the `=`, including
+`${` and `}`, and type the value:
+
+| Line in the script | Dry run | Apply |
+|---|---|---|
+| `EXPECTED_SITE=${EXPECTED_SITE:-}` | `EXPECTED_SITE='https://crm.example.org'` | same as dry run |
+| `APPLY=${APPLY:-0}` | leave as is | `APPLY=1` |
+
+Do not put the URL inside `${...}`: the script then stops with `Bad substitution`.
+
+1. Paste the script into Azure, set `EXPECTED_SITE` to your URL and run it.
+   Over SSH, run it with `sudo`. Review the site, target values, worker status,
+   PHP CLI memory limits and the Advanced Pack reminder. The dry run makes no
+   configuration changes.
+2. Confirm Advanced Pack is at least 3.10, then set `APPLY=1` and run the
+   script again. It worked if the requested values are verified in both
+   `espocrm` and `espocrm-daemon`. Azure's "Enable succeeded" also appears when
+   the script fails. Keep the printed backup path private: the backup contains
+   instance configuration.
+3. Check App Log and run a QFA workflow with synthetic data. The script does
+   not test a live HTTP request or confirm the web PHP/FPM memory limit.
+
+For custom Docker installs, set `ESPO_CONTAINER` and, when applicable,
+`ESPO_WORKER`; set `ESPO_ROOT` or `ESPO_USER` if they differ from
+`/var/www/html` and `www-data`. For native installs, set `ESPO_ROOT` and,
+if needed, `ESPO_USER`. If there is no daemon container, confirm the daemon or
+cron is running separately.
 
 In the dev2 test, **Jobs Max Portion** was 15, **Jobs Pool Concurrency Number**
 was 8, and the daemon used a 10-second interval and a maximum of 5 processes.
@@ -101,11 +132,10 @@ feedback records and 60 small insights reached final states in about 15 minutes:
 completed. This is not a production capacity guarantee. Test the new instance
 with representative record sizes, concurrent traffic and failure scenarios.
 
-Other per-instance settings:
+Other per-instance requirements:
 
 | Setting | Where | Value | Why |
 |---|---|---|---|
-| `workflowSendRequestTimeout` | `data/config.php` | `230` (default 60 seconds) | A bulk request for a few hundred records takes 1–2 minutes. |
 | PHP `memory_limit` | web *and* daemon containers | `512M` | The Insight flow builds the whole payload in memory. |
 
 Known Insight limits for `mode=single_pass` (measured on dev2, depend on text length):
@@ -188,48 +218,6 @@ These CSV files serve as the versioning mechanism: whenever a flowchart is updat
 > **Version requirement:** Dynamic API URL selection requires EspoCRM **9.2.3 or higher**. On older versions `QFA_API_BASE_URL` cannot be read from App Secrets at runtime and the URL must be hard-coded in the flowchart. Always upgrade to the latest supported version.
 
 The repository CSVs have fixed, instance-independent IDs. Use them for unadapted installs. For instance-specific copies and their suffixed IDs, see [Using QFA flowcharts on other EspoCRM instances](espo-crm-other-instances.md).
-
-### Configure the EspoCRM instance
-
-Run [`configure-qfa.sh`](https://github.com/rodekruis/qualitative-feedback-analysis/blob/main/scripts/espo_crm/configure-qfa.sh) on the EspoCRM VM (or paste it into
-Azure **Run command → RunShellScript**). It sets the
-[workflow HTTP timeout](https://docs.espocrm.com/administration/workflows/#config-parameters)
-to 230 seconds by default and enables
-[Administration → App Log](https://docs.espocrm.com/administration/log/#admin-ui)
-for troubleshooting. Both are instance-wide. Use `TIMEOUT_SECONDS` to change
-the timeout and `ENABLE_APP_LOG=0` to leave logging alone. The script does not
-change log levels or turn on trace or SQL logging.
-
-The script starts with these two lines. For the
-[standard installer](https://github.com/rodekruis/EspoCRM-knowledge-base/wiki/Installation#installation-from-script)
-they are the only ones you edit. Remove **everything** after the `=`, including
-`${` and `}`, and type the value:
-
-| Line in the script | Dry run | Apply |
-|---|---|---|
-| `EXPECTED_SITE=${EXPECTED_SITE:-}` | `EXPECTED_SITE='https://crm.example.org'` | same as dry run |
-| `APPLY=${APPLY:-0}` | leave as is | `APPLY=1` |
-
-Do not put the URL inside `${...}`: the script then stops with `Bad substitution`.
-
-1. Paste the script into Azure, set `EXPECTED_SITE` to your URL and run it. Over
-   SSH, run it with `sudo`. Check the site and the proposed values, and that
-   `Dry run passed; no changes made.` or `Already configured; no changes needed.`
-   appears under both `espocrm` and `espocrm-daemon`.
-2. Set `APPLY=1` and run it again. It worked if both containers show
-   `Verified all requested settings.` Azure's "Enable succeeded" also appears
-   when the script fails. Keep the printed backup path private: the backup
-   contains instance configuration.
-3. Check App Log and run a QFA workflow with synthetic data. The script does
-   not test a running worker or a live HTTP request.
-
-Other installations need more lines set, in the same way:
-
-- **Custom Docker:** `ESPO_CONTAINER`, and `ESPO_WORKER` if there is a daemon
-  container. Set `ESPO_ROOT` or `ESPO_USER` if they are not `/var/www/html` and
-  `www-data`.
-- **Native:** `ESPO_ROOT`, and `ESPO_USER` if the config file owner is not the
-  non-root web-server user.
 
 Keep [App Secrets](#authentication) in EspoCRM. Only use `customPrefixDisabled`
 temporarily when a setup step explicitly calls for it.

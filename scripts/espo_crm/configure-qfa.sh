@@ -51,9 +51,15 @@ if [ -z "$ESPO_CONTAINER" ]; then
 fi
 
 if [ -n "$ESPO_WORKER" ]; then
+    worker_running=$(docker inspect --format '{{.State.Running}}' "$ESPO_WORKER") \
+        || fail "Could not inspect worker container $ESPO_WORKER."
+    [ "$worker_running" = true ] || fail "Worker container $ESPO_WORKER is not running."
+    printf 'Worker container %s is running.\n' "$ESPO_WORKER"
     web_data=$(docker exec --user "$espo_user" --workdir "$root" "$ESPO_CONTAINER" stat -c '%d:%i' data)
     worker_data=$(docker exec --user "$espo_user" --workdir "$root" "$ESPO_WORKER" stat -c '%d:%i' data)
     [ "$web_data" = "$worker_data" ] || fail 'The selected containers do not share the EspoCRM data directory.'
+else
+    printf 'Worker status not checked; confirm a daemon or cron is running.\n'
 fi
 
 run_php() {
@@ -106,7 +112,12 @@ if ($site !== rtrim(getenv('ESPO_SITE'), '/')) {
 printf("Site: %s\n", $site);
 
 $timeout = 'workflowSendRequestTimeout';
-$targets = [$timeout => $target];
+$targets = [
+    $timeout => $target,
+    'jobRunInParallel' => true,
+    'bpmnRunInParallel' => true,
+    'jobPeriodForReadyNotStarted' => 600,
+];
 if (getenv('ESPO_APP_LOG') === '1') {
     if (version_compare((string) $config->get('version'), '8.3.0', '<')) {
         throw new RuntimeException('App Log requires EspoCRM 8.3 or later. Set ENABLE_APP_LOG=0 for timeout only.');
@@ -122,6 +133,11 @@ foreach ($targets as $key => $value) {
         $changes[$key] = $value;
     }
 }
+printf(
+    "PHP CLI memory_limit = %s; target = 512M (verify the web PHP/FPM limit separately).\n",
+    ini_get('memory_limit')
+);
+echo "Check Advanced Pack is version 3.10 or later in Administration > Extensions.\n";
 
 $mode = getenv('ESPO_MODE');
 if ($mode === 'verify') {
@@ -138,9 +154,11 @@ if (!$changes) {
 
 foreach (['data/config-override.php', 'data/config-internal-override.php', 'data/state.php'] as $path) {
     $data = readConfig($path);
-    if ((isset($changes[$timeout]) && array_key_exists($timeout, $data)) ||
-        (isset($changes['logger.databaseHandler']) && array_key_exists('logger', $data))) {
-        throw new RuntimeException("A setting to change is managed in $path. No changes made.");
+    foreach (array_keys($changes) as $key) {
+        $configKey = $key === 'logger.databaseHandler' ? 'logger' : $key;
+        if (array_key_exists($configKey, $data)) {
+            throw new RuntimeException("Setting $configKey is managed in $path. No changes made.");
+        }
     }
 }
 
