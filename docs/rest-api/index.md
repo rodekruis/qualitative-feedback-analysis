@@ -22,6 +22,7 @@ All endpoints except `GET /v1/health` require `Authorization: Bearer <key>`.
 | `POST` | `/v1/summarize-community-meeting` | Community meeting note summaries with quality scores |
 | `POST` | `/v1/summarize-bulk` | Single bulk summary over feedback and/or community meeting records |
 | `POST` | `/v1/assign-codes` | Hierarchical code assignment |
+| `POST` | `/v1/kobo/assign-codes` | Code a Kobo submission and write the codes back to it (202, see [KoboToolbox coding](../integrations/kobo.md)) |
 | `POST` | `/v1/detect-sensitive` | Per-record sensitivity rating with judge confidence |
 | `GET` | `/v1/usage` | Aggregate stats for the caller's tenant |
 | `GET` | `/v1/usage/all/by-tenant` | Cross-tenant stats, tenants top-level with per-operation nested (requires `is_superuser=true`) |
@@ -282,7 +283,7 @@ Every error response shares this shape:
 | 422 | `validation_error`, `json_invalid`, `prompt_injection_detected`, `content_policy_violation` |
 | 429 | `llm_rate_limited` (see below) |
 | 502 | `analysis_unavailable`, `llm_error` |
-| 503 | `usage_backend_unavailable` |
+| 503 | `usage_backend_unavailable`, `kobo_queue_full` |
 | 504 | `analysis_timeout`, `llm_timeout` |
 | 500 | `internal_error` |
 

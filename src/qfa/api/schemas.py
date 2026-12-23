@@ -843,7 +843,22 @@ class ApiCodingFramework(BaseModel):
     )
 
 
-class ApiAssignCodesRequest(ApiSingleInferenceRequestBase):
+class ApiCodingOptions(BaseModel):
+    """Coding fields shared by ``/v1/assign-codes`` and ``/v1/kobo/assign-codes``."""
+
+    max_codes: int = Field(default=1, ge=1, le=50)
+    confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class _ApiRequiredCodingLevels(BaseModel):
+    coding_levels: ApiCodingFramework = Field(
+        description="Hierarchical coding framework.",
+    )
+
+
+class ApiAssignCodesRequest(
+    ApiCodingOptions, _ApiRequiredCodingLevels, ApiSingleInferenceRequestBase
+):
     """Request body for ``POST /v1/assign-codes``."""
 
     model_config = ConfigDict(
@@ -852,12 +867,6 @@ class ApiAssignCodesRequest(ApiSingleInferenceRequestBase):
             {"examples": _assign_codes_request_examples()},
         )
     )
-    coding_levels: ApiCodingFramework = Field(
-        description="Hierarchical coding framework.",
-    )
-
-    max_codes: int = Field(default=1, ge=1, le=50)
-    confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 class ApiAssignedCode(BaseModel):
@@ -931,6 +940,162 @@ class ApiAssignCodesResponse(BaseModel):
     """Response body for ``POST /v1/assign-codes``."""
 
     assigned_codes: list[ApiAssignedCode]
+
+
+# kobo/assign-codes
+
+
+_KOBO_MAX_CONTENT_LENGTH = 100_000
+"""Same limit as ``ApiFeedbackRecordInput.content``."""
+
+
+class ApiKoboSubmission(BaseModel):
+    """A Kobo submission as the REST service's ``%SUBMISSION%`` expands it.
+
+    Only the Kobo keys below are read by name; the form's own answers stay
+    in ``model_extra`` so ``content_field`` can pick one. Keys of questions
+    in a group are paths such as ``grp/feedback``.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    id: int = Field(alias="_id", description="Kobo submission id.")
+    xform_id_string: str = Field(
+        alias="_xform_id_string",
+        pattern=r"^[A-Za-z0-9]+$",
+        description="Kobo form uid.",
+    )
+    uuid: str = Field(alias="_uuid", description="Changes on every edit.")
+    root_uuid: str | None = Field(
+        default=None,
+        alias="meta/rootUuid",
+        description="Stable across edits; used as the record id when present.",
+    )
+    version: str | None = Field(
+        default=None,
+        alias="__version__",
+        description="Form version; selects the form that the framework is read from.",
+    )
+
+
+class ApiKoboTargetFields(BaseModel):
+    """Form fields that receive the results; ``null`` skips a field.
+
+    The form needs questions with these names, or Kobo stores the values but
+    shows them in no table or export. Group questions use ``group/question``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    codes: str | None = Field(
+        default="qfa_codes",
+        min_length=1,
+        description="Receives the code names, e.g. ``Water > Distribution; Health``.",
+    )
+    explanation: str | None = Field(
+        default="qfa_explanation",
+        min_length=1,
+        description="Receives the numbered explanations, or the no-code or error text.",
+    )
+    coding_level_1: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Receives the level 1 code ``id`` of the best code. For a select "
+            "question, use the choice names as ids in ``coding_levels``."
+        ),
+    )
+    coding_level_2: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Receives the level 2 code ``id`` of the best code.",
+    )
+    coding_level_3: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Receives the level 3 code ``id`` of the best code.",
+    )
+
+    @model_validator(mode="after")
+    def _writes_at_least_one_field(self) -> Self:
+        if not any(
+            (
+                self.codes,
+                self.explanation,
+                self.coding_level_1,
+                self.coding_level_2,
+                self.coding_level_3,
+            )
+        ):
+            raise ValueError("target_fields must name at least one field")
+        return self
+
+
+class ApiKoboAssignCodesRequest(ApiCodingOptions):
+    """Request body for ``POST /v1/kobo/assign-codes``: the Kobo REST service wrapper."""
+
+    coding_levels: ApiCodingFramework | None = Field(
+        default=None,
+        description=(
+            "Hierarchical coding framework. Omit it to read the framework from "
+            "the select questions in ``target_fields.coding_level_1`` to ``_3`` "
+            "of the submission's form."
+        ),
+    )
+
+    submission: ApiKoboSubmission = Field(description="``%SUBMISSION%``.")
+    content_field: str = Field(
+        default="content",
+        min_length=1,
+        description="Submission key that holds the feedback text.",
+    )
+    target_fields: ApiKoboTargetFields = Field(default_factory=ApiKoboTargetFields)
+
+    @model_validator(mode="after")
+    def _framework_has_a_source(self) -> Self:
+        if self.coding_levels is not None:
+            return self
+        fields = self.target_fields
+        present = [
+            level is not None
+            for level in (
+                fields.coding_level_1,
+                fields.coding_level_2,
+                fields.coding_level_3,
+            )
+        ]
+        if not present[0] or present != sorted(present, reverse=True):
+            raise ValueError(
+                "without coding_levels, target_fields.coding_level_1 is required "
+                "and the level fields must not skip a level"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _content_is_text(self) -> Self:
+        value = (self.submission.model_extra or {}).get(self.content_field)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"submission[{self.content_field!r}] must be text")
+        if isinstance(value, str) and len(value) > _KOBO_MAX_CONTENT_LENGTH:
+            raise ValueError(
+                f"submission[{self.content_field!r}] is longer than "
+                f"{_KOBO_MAX_CONTENT_LENGTH} characters"
+            )
+        return self
+
+    @property
+    def feedback_text(self) -> str:
+        """The answer under ``content_field``; empty when the key is absent."""
+        value = (self.submission.model_extra or {}).get(self.content_field)
+        return value if isinstance(value, str) else ""
+
+
+class ApiKoboAssignCodesResponse(BaseModel):
+    """Response body (202) for ``POST /v1/kobo/assign-codes``."""
+
+    status: Literal["accepted"] = "accepted"
+    submission_id: int = Field(description="Kobo ``_id`` that will be updated.")
+    request_id: str = Field(description="Matches the ``X-Request-ID`` header.")
 
 
 # detect-sensitive

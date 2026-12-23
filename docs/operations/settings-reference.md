@@ -162,6 +162,16 @@ Configuration specific to `POST /v1/assign-codes`.
 |---|---|---|---|
 | `CODING_MAX_CONCURRENT_JUDGES` | no | `8` | Max per-level judge calls running concurrently within one request, across all selected paths. The fan-out is `len(selected) × hierarchy levels` and the pick response has no maximum length, so this bounds a wide pick and keeps it from bursting past the provider's rate limit. `1` = fully sequential judging. |
 
+## Kobo (`KOBO_*`)
+
+Configuration for `POST /v1/kobo/assign-codes` ([ADR-028](../adr/028-kobo-assign-codes-write-back.md)).
+
+| Variable | Required | Default | Notes |
+|---|---|---|---|
+| `KOBO_SERVER_URL` | no | `https://kobo.ifrc.org` | The only Kobo server that QFA reads forms from, writes back to, and sends Kobo tokens to. Must be a bare `https` origin. |
+| `KOBO_MAX_CONCURRENT_JOBS` | no | `4` | Kobo coding jobs that run at the same time in one process. A sync of many offline submissions arrives as a burst; the other jobs wait in memory, and a restart loses them. |
+| `KOBO_MAX_PENDING_JOBS` | no | `100` | Kobo coding jobs that run or wait in one process. Above this number the endpoint returns 503 `kobo_queue_full`, and Kobo retries the call later. |
+
 ## Auth (`AUTH_*`)
 
 | Variable | Required | Default | Notes |
