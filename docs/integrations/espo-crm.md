@@ -189,6 +189,51 @@ These CSV files serve as the versioning mechanism: whenever a flowchart is updat
 
 The repository CSVs have fixed, instance-independent IDs. Use them for unadapted installs. For instance-specific copies and their suffixed IDs, see [Using QFA flowcharts on other EspoCRM instances](espo-crm-other-instances.md).
 
+### Configure the EspoCRM instance
+
+Run [`configure-qfa.sh`](https://github.com/rodekruis/qualitative-feedback-analysis/blob/main/scripts/espo_crm/configure-qfa.sh) on the EspoCRM VM (or paste it into
+Azure **Run command → RunShellScript**). It sets the
+[workflow HTTP timeout](https://docs.espocrm.com/administration/workflows/#config-parameters)
+to 230 seconds by default and enables
+[Administration → App Log](https://docs.espocrm.com/administration/log/#admin-ui)
+for troubleshooting. Both are instance-wide. Use `TIMEOUT_SECONDS` to change
+the timeout and `ENABLE_APP_LOG=0` to leave logging alone. The script does not
+change log levels or turn on trace or SQL logging.
+
+The script starts with these two lines. For the
+[standard installer](https://github.com/rodekruis/EspoCRM-knowledge-base/wiki/Installation#installation-from-script)
+they are the only ones you edit. Remove **everything** after the `=`, including
+`${` and `}`, and type the value:
+
+| Line in the script | Dry run | Apply |
+|---|---|---|
+| `EXPECTED_SITE=${EXPECTED_SITE:-}` | `EXPECTED_SITE='https://crm.example.org'` | same as dry run |
+| `APPLY=${APPLY:-0}` | leave as is | `APPLY=1` |
+
+Do not put the URL inside `${...}`: the script then stops with `Bad substitution`.
+
+1. Paste the script into Azure, set `EXPECTED_SITE` to your URL and run it. Over
+   SSH, run it with `sudo`. Check the site and the proposed values, and that
+   `Dry run passed; no changes made.` or `Already configured; no changes needed.`
+   appears under both `espocrm` and `espocrm-daemon`.
+2. Set `APPLY=1` and run it again. It worked if both containers show
+   `Verified all requested settings.` Azure's "Enable succeeded" also appears
+   when the script fails. Keep the printed backup path private: the backup
+   contains instance configuration.
+3. Check App Log and run a QFA workflow with synthetic data. The script does
+   not test a running worker or a live HTTP request.
+
+Other installations need more lines set, in the same way:
+
+- **Custom Docker:** `ESPO_CONTAINER`, and `ESPO_WORKER` if there is a daemon
+  container. Set `ESPO_ROOT` or `ESPO_USER` if they are not `/var/www/html` and
+  `www-data`.
+- **Native:** `ESPO_ROOT`, and `ESPO_USER` if the config file owner is not the
+  non-root web-server user.
+
+Keep [App Secrets](#authentication) in EspoCRM. Only use `customPrefixDisabled`
+temporarily when a setup step explicitly calls for it.
+
 ### Exporting a flowchart
 
 1. In EspoCRM, go to **Flowcharts**.
