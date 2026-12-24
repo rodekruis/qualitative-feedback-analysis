@@ -2,6 +2,8 @@
 
 A backend that receives qualitative feedback records from a CRM, runs LLM-driven analysis, summarisation, and code assignment over them, and returns the results synchronously. Built as a FastAPI service on Azure App Service with a hexagonal core (LiteLLM, Presidio, Postgres usage tracking behind ports).
 
+Read the [security and privacy brief](https://rodekruis.github.io/qualitative-feedback-analysis/security-brief.html) for a plain-language overview of how the service handles feedback data.
+
 ```{toctree}
 :maxdepth: 1
 :caption: Getting started

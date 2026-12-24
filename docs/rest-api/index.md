@@ -9,7 +9,7 @@ The live, always-current OpenAPI reference is served by FastAPI itself:
 
 For local dev, that's `http://localhost:8000/docs`.
 
-Each `POST` endpoint in Swagger UI has an Examples dropdown with pre-filled request bodies. The first example is realistic. It looks like an EspoCRM request, with mixed feedback and community meeting records, `url_id` values and both `espo_*_base_url` fields. The second example is short. All records are made up. The examples live in `qfa.api.openapi_examples`, and a test makes sure that each one is valid for its request model.
+Each `POST` endpoint in Swagger UI has an Examples dropdown with pre-filled request bodies using fictional data. The first examples for `POST /v1/analyze-bulk` and `POST /v1/summarize-bulk` show how to mix feedback records and community meeting notes and link them back to EspoCRM. The examples live in `qfa.api.openapi_examples` and are tested against their request models.
 
 ## Quick reference
 
