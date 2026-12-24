@@ -261,7 +261,7 @@
       <p>Qualitative Feedback Analysis service — how humanitarian feedback data is protected, end to end.</p>
     </div>
     <div class="meta">
-      13 August 2026 · <a href="https://github.com/rodekruis/qualitative-feedback-analysis">rodekruis/qualitative-feedback-analysis</a>
+      <span id="release-stamp">Unreleased draft</span> · <a href="https://github.com/rodekruis/qualitative-feedback-analysis">rodekruis/qualitative-feedback-analysis</a>
     </div>
   </header>
 
@@ -310,7 +310,7 @@
         <li>Every request carries a <strong>traceable correlation ID</strong> from entry to completion.</li>
         <li>Feedback content, prompts, model output and key values are <strong>never written to log messages</strong> — enforced in code. Diagnostic tracebacks may still carry provider-returned error text and are classified with the corpus for that reason.</li>
         <li>Centralised monitoring with <strong>automated alerts</strong> on errors, downtime and resource strain.</li>
-        <li>New images use OpenTelemetry API 1.45.1 or later to limit CPU use when parsing incoming trace headers (<a href="https://github.com/advisories/GHSA-xcq7-p3pf-p88h">CVE-2026-114603</a>). The fix takes effect when the rebuilt image is deployed.</li>
+        <li>The service uses OpenTelemetry API 1.45.1 or later to limit CPU use when parsing incoming trace headers (<a href="https://github.com/advisories/GHSA-xcq7-p3pf-p88h">CVE-2026-114603</a>).</li>
         <li>The database stores <strong>only call metadata</strong> — tenant ID, operation type, token counts, cost, latency, error class — never feedback text, prompts or model output. Queryable via a tenant-scoped usage/audit API.</li>
         <li>Application telemetry — request records, outbound-call records, exceptions and log lines — is exported to <strong>Azure Application Insights inside the same Azure subscription and region</strong>, not to any third-party log analytics service. Outbound-call records carry the parameterised database statement and the destination endpoint only, never parameter values, feedback text, prompts or model output.</li>
         <li>Every LLM call is also traced to a <strong>self-hosted Langfuse instance</strong> for call-level debugging. These traces carry the same call metadata as the database — model, tenant ID, operation, token counts, cost, latency — and, like the database, never the feedback text, prompt or model output. A request that the service rejects before any LLM call (too large, or a field that is not correct) is traced with the token counts, or with the field names and error types only, never the submitted values.</li>
@@ -323,7 +323,7 @@
       <ul>
         <li>The database has <strong>no public network access</strong> and no password login — private network only, identity-based access.</li>
         <li><strong>TLS 1.2+ enforced</strong> everywhere; legacy insecure file-transfer protocols are disabled.</li>
-        <li><strong>Python CA bundle:</strong> New images require certifi 2026.10.19 or later, excluding the emSign root linked to compromised intermediate keys. Production must deploy a rebuilt image to use this update.</li>
+        <li><strong>Python CA bundle:</strong> The service requires certifi 2026.10.19 or later, excluding the emSign root linked to compromised intermediate keys.</li>
         <li>Services authenticate to each other via <strong>managed identity</strong> — no shared-key secrets between components.</li>
         <li><strong>Isolated environments:</strong> development, staging and production each have their own resources.</li>
         <li>Hosted in <strong>Europe (Sweden)</strong> — data stays within the EU.</li>
