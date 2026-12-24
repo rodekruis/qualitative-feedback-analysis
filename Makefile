@@ -74,8 +74,7 @@ test-integration:
 # orphaned docs, or autodoc surprises are caught at build time. Combined
 # with --keep-going so a single build surfaces every issue at once.
 docs:
-	uv sync --group docs
-	uv run sphinx-build -W --keep-going -a -b html docs docs/_build/html
+	uv run --python 3.13 --group docs python -m sphinx -W --keep-going -a -b html docs docs/_build/html
 	@echo "Open docs/_build/html/index.html"
 
 # Wipe generated docs artefacts. Useful when autosummary stubs go stale
@@ -85,5 +84,4 @@ docs-clean:
 
 # Live-reload mode: rebuilds on file change. Handy while writing docs.
 docs-live:
-	uv sync --group docs
-	uv run sphinx-autobuild -a -b html docs docs/_build/html --watch src/qfa --open-browser
+	uv run --python 3.13 --group docs python -m sphinx_autobuild -a -b html docs docs/_build/html --watch src/qfa --open-browser
