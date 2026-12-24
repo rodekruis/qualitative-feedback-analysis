@@ -4,3 +4,5 @@
 # normal git (no LFS) — this only changes how they are *presented* in review.
 fixtures/analyze_corpus.yaml linguist-generated=true
 fixtures/large_corpus.yaml linguist-generated=true
+
+scripts/espo_crm/configure-qfa.sh text eol=lf
