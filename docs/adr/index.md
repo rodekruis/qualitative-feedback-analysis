@@ -36,6 +36,7 @@ to them, the options considered, and the reasoning behind the chosen approach.
 | [025](025-registry-derived-deploy-digest.md) | Derive the deploy digest from the registry, cross-checked against the release body | Accepted |
 | [026](026-azure-api-version-by-model-provider.md) | Pick the Azure API version from the model provider, `v1` for Azure OpenAI | Accepted |
 | [027](027-judge-after-response-for-bulk-insights.md) | Run the bulk insight judges after the response | Accepted |
+| [028](028-kobo-assign-codes-write-back.md) | Code Kobo submissions and write the result back | Accepted |
 
 ## Obsolete
 
@@ -72,5 +73,6 @@ to them, the options considered, and the reasoning behind the chosen approach.
 025-registry-derived-deploy-digest
 026-azure-api-version-by-model-provider
 027-judge-after-response-for-bulk-insights
+028-kobo-assign-codes-write-back
 obsolete/008-keep-orchestrator-port
 ```

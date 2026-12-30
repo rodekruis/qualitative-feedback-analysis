@@ -11,6 +11,7 @@ from qfa.settings import (
     CodingSettings,
     DatabaseSettings,
     JudgeLLMSettings,
+    KoboSettings,
     LLMSettings,
     OrchestratorSettings,
     TelemetrySettings,
@@ -521,3 +522,25 @@ class TestTelemetrySettings:
         settings = TelemetrySettings()
         assert "super-secret-key" not in settings.model_dump_json()
         assert "super-secret-key" not in str(settings)
+
+
+class TestKoboSettings:
+    def test_default_server_url(self, monkeypatch):
+        monkeypatch.delenv("KOBO_SERVER_URL", raising=False)
+        assert KoboSettings().server_url == "https://kobo.ifrc.org"
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://kobo.ifrc.org",
+            "https://kobo.ifrc.org/api",
+            "https://user@kobo.ifrc.org",
+            "https://kobo.ifrc.org/?x=1",
+            "https://",
+        ],
+    )
+    def test_server_url_must_be_https_origin(self, monkeypatch, url):
+        """The Kobo token goes to this host, so only a bare https origin passes."""
+        monkeypatch.setenv("KOBO_SERVER_URL", url)
+        with pytest.raises(ValidationError):
+            KoboSettings()
