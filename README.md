@@ -9,7 +9,7 @@ Built as a FastAPI service on Azure App Service, with a hexagonal core (LiteLLM,
 
 ## Documentation
 
-The rendered Sphinx site is hosted at <https://rodekruis.github.io/qualitative-feedback-analysis/> (refreshed when a release is published — see [Documentation publishing](docs/operations/release-flow.md#documentation-publishing) for trigger details). The security and privacy brief for external readers is at <https://rodekruis.github.io/qualitative-feedback-analysis/security-brief.html>.
+The [published documentation](https://rodekruis.github.io/qualitative-feedback-analysis/) is refreshed when a release is published — see [Documentation publishing](docs/operations/release-flow.md#documentation-publishing) for trigger details. The [security and privacy brief](https://rodekruis.github.io/qualitative-feedback-analysis/security-brief.html) is written for external readers.
 
 All long-form docs live in the [documentation home](docs/README.md). The most common entry points:
 
@@ -19,7 +19,8 @@ All long-form docs live in the [documentation home](docs/README.md). The most co
 - **Want to understand the design?** Read the [Architecture overview](docs/architecture/index.md).
 - **Operating the service?** See the [Operations index](docs/operations/index.md) — deployment, release flow, env provisioning, observability, settings reference.
 - **Calling the API?** See the [REST API overview](docs/rest-api/index.md).
-- **Integrating from EspoCRM?** See the [EspoCRM connector scripts](docs/integrations/espo-crm.md).
+- **Integrating from EspoCRM?** See the [EspoCRM integration](docs/integrations/espo-crm.md).
+- **Writing about feedback?** Follow the [QFA language guide](docs/ubiquitous_language.md).
 
 ## Quick start
 
