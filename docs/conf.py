@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
+from pathlib import Path
 
 # Make src/qfa importable so autodoc/autosummary can introspect the package
 # even when Sphinx is run outside an editable install (e.g. on RTD / CI).
@@ -109,6 +110,29 @@ intersphinx_mapping = {
 
 html_theme = "pydata_sphinx_theme"
 html_static_path = ["_static"]
-# Copied verbatim to the site root: /security-brief.html is the public URL.
+# Copied to the site root: /security-brief.html is the public URL.
 html_extra_path = ["security-brief.html"]
 html_title = f"{project} {release}"
+
+_BRIEF_STAMP = '<span id="release-stamp">Unreleased draft</span>'
+
+
+def _stamp_security_brief(app, exception):
+    """Replace the brief's draft stamp with the version and build date.
+
+    The site is deployed only on release or manual dispatch, so the build
+    date is the publish date. Fails the build if the stamp is missing.
+    """
+    if exception is not None or app.builder.format != "html":
+        return
+    path = Path(app.outdir) / "security-brief.html"
+    text = path.read_text(encoding="utf-8")
+    if _BRIEF_STAMP not in text:
+        raise RuntimeError(f"{_BRIEF_STAMP!r} not found in security-brief.html")
+    today = datetime.now(timezone.utc)
+    stamp = f"Version {release} · published {today.day} {today:%B %Y}"
+    path.write_text(text.replace(_BRIEF_STAMP, stamp), encoding="utf-8")
+
+
+def setup(app):
+    app.connect("build-finished", _stamp_security_brief)
