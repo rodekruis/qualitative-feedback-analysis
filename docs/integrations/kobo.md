@@ -229,16 +229,50 @@ A level that the best code does not reach gets an empty value. If the
 write to Kobo fails, QFA tries once more for a network error or a 5xx
 status.
 
-## Limits
+## Limits and good-to-know details
 
-- QFA codes only new submissions. Kobo does not call the REST service again
-  when someone edits a submission.
-- QFA codes at most `KOBO_MAX_CONCURRENT_JOBS` submissions at the same time
-  ([settings](../operations/settings-reference.md)). The others wait.
-- If `KOBO_MAX_PENDING_JOBS` jobs already run or wait, QFA returns 503
-  `kobo_queue_full`. Kobo retries the call up to three times. After that,
-  the submission stays without codes.
-- A restart of QFA loses the jobs that run or wait. Kobo does not send them
-  again, because the REST service log shows them as successful.
-- Kobo gives the submission a new `_uuid` after the write-back. QFA uses
-  `meta/rootUuid` as the record id, which stays the same.
+### Setting up the form
+
+- **Use simple parent links in choice filters.** When QFA reads the coding
+  framework from the form, use `level1=${Feedback_Type}` or combine links to
+  earlier coding levels with `and`, for example
+  `level1=${Feedback_Type} and level2=${Feedback_Category}`. QFA does not
+  evaluate the full Kobo filter. Extra conditions, such as `or name='other'`,
+  `and active='yes'`, or `and country=${Country}`, can be silently ignored.
+  For a shared Other option, add a separate choice row under each parent,
+  or provide `coding_levels` explicitly with the intended hierarchy and valid
+  Kobo choice IDs. See [issue #587](https://github.com/rodekruis/qualitative-feedback-analysis/issues/587)
+  for the follow-up to reject unsupported filters.
+- **Give each output its own question.** Use distinct paths for every
+  non-null entry in `target_fields`. If two outputs use the same path,
+  one value can overwrite the other. Set unused text outputs to `null`.
+- **Test after redeploying changed choices.** If a submission includes a
+  form version that QFA cannot read because it is malformed or not found,
+  QFA falls back to the deployed form. If the same unresolved version is
+  sent again after a redeploy, QFA can reuse the previously cached choices
+  until that cache entry is evicted or QFA restarts.
+
+### Offline uploads and write-back
+
+- **Plan for bursts after offline collection.** Kobo sends a separate call
+  for each new submission. Calls from all forms reaching the same QFA
+  process share its limits. By default, each process can code 4 jobs at
+  once (`KOBO_MAX_CONCURRENT_JOBS`) and hold 100 unfinished jobs total
+  (`KOBO_MAX_PENDING_JOBS`), including the ones already running. A burst
+  of 100 fills an empty process; if jobs are already pending, fewer slots
+  are available. See the [settings reference](../operations/settings-reference.md).
+- **Check overflow separately from accepted jobs.** When the process is full,
+  QFA returns `503 kobo_queue_full` and does not accept the job. Kobo retries
+  these calls according to its server settings. If retries are exhausted,
+  check the failed calls in the REST service log before resending them.
+  Test a realistic offline sync on dev before relying on the integration for
+  large batches.
+- **`202` means accepted, not coded.** Confirm the expected fields in
+  Data > Table after the batch has had time to finish. The queue is in
+  memory: a restart can lose accepted jobs that have not finished, and Kobo
+  does not automatically resend them because the REST service call already
+  succeeded. For an expected result that is missing after `202`, give the
+  QFA team the `request_id`. The original feedback remains in Kobo.
+- **Edits do not trigger another coding run.** QFA codes new submissions
+  only. Kobo gives the submission a new `_uuid` after write-back; QFA uses
+  `meta/rootUuid` when present because it stays the same.
