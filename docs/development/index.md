@@ -49,7 +49,9 @@ uv run pre-commit run         # runs hooks on staged files only
 
 The configured hooks are in `.pre-commit-config.yaml`: ruff (lint + format), yamllint, nbstripout for notebooks, `ty` type-checking, and `lint-imports` for the hexagonal layer contracts. ruff and ty run through `uv run`, so they use the versions in `uv.lock`, like CI.
 
-You need uv 0.13.14 or later. `required-version` in `pyproject.toml` sets this minimum, and uv stops with an error on an older version. CI and the `Dockerfile` pin uv 0.13.14 exactly. If you change the uv version, change all three places in the same PR.
+Use uv 0.13.14 to match CI and the `Dockerfile`. The project minimum is 0.13.7 so GitHub's hosted Dependabot can update `uv.lock`. Before raising the minimum in `pyproject.toml`, check the uv version in a recent Dependabot job log and verify it can still resolve the lockfile.
+
+`make docs` and `make docs-live` select Python 3.13 because Sphinx 9.2 needs it to use patched Docutils. The API still supports Python 3.12 and 3.13.
 
 ## 4. Verify the setup
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "qualitative-feedback-analysis"
-version = "3.5.1"
+version = "3.5.2"
 description = "The feedback analysis tool receives feedback items and analyses trends, topics and their evolution over time."
 readme = "README.md"
 license = "LicenseRef-Proprietary"
@@ -29,14 +29,14 @@ dependencies = [
     "fastapi>=0.135,<0.166",
     "gunicorn>=25.3,<28.0",
     "langfuse>=4.6",
-    "litellm>=1.84,<1.113",
+    "litellm>=1.84,<1.116",
     "presidio-analyzer>=2.2.362",
     "presidio-anonymizer>=2.2.362",
     "pydantic~=2.0",
     "pydantic-settings~=2.14",
     "pyyaml~=6.0",
     "tenacity~=9.1",
-    "uvicorn[standard]>=0.42,<0.57",
+    "uvicorn[standard]>=0.42,<0.59",
     "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl#sha256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85",
     "fr-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl#sha256=7d6ad14cd5078e53147bfbf70fb9d433c6a3865b695fda2657140bbc59a27e29",
     "uk-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/uk_core_news_sm-3.8.0/uk_core_news_sm-3.8.0-py3-none-any.whl#sha256=d20adb50b42c0dcfdedf4994dabcb96789a64983a9ab560d0c6c38a59e8efb58",
@@ -63,12 +63,12 @@ dependencies = [
 ]
 
 [tool.uv]
-# Oldest uv that reads dependency-metadata for the spaCy model wheel offline.
-# CI and the Dockerfile pin an exact version: change all three together.
-required-version = ">=0.13.14"
+# Keep this floor compatible with GitHub's hosted Dependabot uv updater.
+required-version = ">=0.13.7"
 constraint-dependencies = [
     # GHSA-6q48-6c7w-9gw2: exclude the affected emSign root.
     "certifi>=2026.10.19",
+    "docutils>=0.23.1", # GHSA-c3cf-rq9c-2hg9
     # Security floors for the model cache and installer tooling.
     "filelock>=4.2.1",
     "setuptools>=84.1.0",
@@ -213,12 +213,15 @@ dev = [
     "ty>=0.0.75,<1.4.0",
 ]
 docs = [
-    "sphinx>=7",
+    "sphinx>=9.2",
     "myst-parser>=2",
     "sphinxcontrib-mermaid>=0.9",
     "sphinx-autobuild>=2024.4",
     "pydata-sphinx-theme>=0.17.1",
 ]
+
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.13" }
 
 [tool.importlinter]
 root_packages = ["qfa"]
