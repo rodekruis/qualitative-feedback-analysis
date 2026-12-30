@@ -3033,7 +3033,7 @@ wheels = [
 
 [[package]]
 name = "qualitative-feedback-analysis"
-version = "3.5.1"
+version = "3.5.2"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
