@@ -34,7 +34,7 @@ between. This measurement matches the choice recorded in
 for a small team. This ADR records that measurement and does not revisit
 the choice.
 
-This service handles sensitive beneficiary data. An unvetted image can
+This service handles sensitive data about community members. An unvetted image can
 reach staging or prd without a new release. That breaks a guarantee the
 release pipeline exists to provide: an image in prd came from a reviewed
 release.
