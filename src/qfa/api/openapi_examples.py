@@ -328,9 +328,9 @@ KOBO_ASSIGN_CODES_EXAMPLES: dict[str, Example] = {
             "content_field": "Feedback_Message",
             "target_fields": {
                 "codes": None,
-                "coding_level_1": "group_ny34j28/Feedback_Type",
-                "coding_level_2": "group_ny34j28/Feedback_Category",
-                "coding_level_3": "group_ny34j28/Feedback_Code",
+                "coding_level_1": "<group>/Feedback_Type",
+                "coding_level_2": "<group>/Feedback_Category",
+                "coding_level_3": "<group>/Feedback_Code",
             },
             "max_codes": 1,
         },

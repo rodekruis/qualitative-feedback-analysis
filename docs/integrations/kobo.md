@@ -9,46 +9,138 @@ new submission. The design is in
 sequenceDiagram
     participant K as Kobo
     participant Q as QFA
-    K->>Q: POST /v1/kobo/assign-codes (submission + framework)
+    K->>Q: POST /v1/kobo/assign-codes (submission)
     Q-->>K: 202 accepted
+    Q->>K: GET the form version (only if the wrapper has no framework)
     Q->>Q: assign codes (as /v1/assign-codes)
-    Q->>K: PATCH /api/v2/assets/{uid}/data/bulk/ (codes, explanation)
+    Q->>K: PATCH /api/v2/assets/{uid}/data/bulk/ (codes)
 ```
 
-## Set up the form
+## Before you start
 
-1. Add a text question for the feedback. Its question name is the
-   `content_field` of the wrapper, by default `content`.
-2. Add two hidden questions named `qfa_codes` and `qfa_explanation`. Kobo
-   stores the values without them, but it does not show the values in the
-   data table or in exports.
-3. Deploy the form again.
+You need:
 
-You can use other names or questions in a group, for example
-`grp/feedback`. Set them in `content_field` and `target_fields`.
+- A QFA API key for your organisation. The QFA team gives it to you.
+- The form on `https://kobo.ifrc.org`. QFA works only with this server.
+- Permission to edit the form and its REST services.
 
-## Create a Kobo user for QFA
+## Step 1: Prepare the form
 
-1. Create a Kobo user only for QFA.
-2. Share each form with this user with the permission to edit submissions
-   (`change_submissions`), and nothing more.
-3. Copy the API token of this user from its account settings.
+A form gets its codes in one of two ways. Use option A, unless the form
+does not list the coding framework.
 
-Anyone who can edit the REST services of the project can read this token.
-The limited permission limits what someone can do with it.
+| | Option A (recommended): select questions | Option B: text questions |
+|---|---|---|
+| The coding framework is in | The form, as select questions | The REST service wrapper |
+| QFA writes | The chosen choice in each select question | The code names and explanations as text |
+| Use it when | The form already lists the framework | The framework is not in the form |
 
-## Add the REST service
+### Option A (recommended): select questions
 
-In the form, open Settings > REST Services and add a service:
+The form holds the framework as up to three linked select questions. An
+example is Feedback Type, Feedback Category and Feedback Code.
+
+1. Make sure that the form has a text question for the feedback message.
+2. Make sure that each select question after the first has a choice filter
+   on the level above. For example, the category choices have a `level1`
+   column, and the filter is `level1=${Feedback_Type}`.
+3. Write a hint on the select questions that QFA fills them in. QFA
+   replaces any answer that a person gives.
+4. Optional: add a text question named `qfa_explanation` to see why QFA
+   chose a code.
+5. Deploy the form.
+
+QFA reads the choice lists from the deployed form. If you change the
+choices, deploy the form again. You do not need to change the REST service.
+
+### Option B: text questions
+
+1. Add a text question for the feedback message.
+2. Add two text or hidden questions named `qfa_codes` and `qfa_explanation`.
+3. Deploy the form.
+
+If the form does not have these two questions, Kobo still stores the
+values. But the data table and the exports do not show them.
+
+## Step 2: Create a Kobo user for QFA
+
+QFA writes to the submissions with the API token of a Kobo user.
+
+1. Create a Kobo user on `https://kobo.ifrc.org` only for QFA.
+2. Share the form with this user. Give only the permission to edit
+   submissions.
+3. Log in as this user and open Account Settings > Security.
+4. Click Display next to API Key, and copy the token.
+
+You can also open `https://kobo.ifrc.org/token/?format=json` while you are
+logged in. Kobo then shows the token as JSON.
+
+Anyone who can edit the REST services of the form can read this token. Do
+not use the token of a personal account with more permissions.
+
+This is the ideal situation, any token that has the rights to edit feedback forms will work.
+
+## Step 3: Find the question names
+
+QFA uses the question names, not the labels.
+
+1. Open the form in the form builder.
+2. Open the settings of each question, and copy its Data Column Name.
+3. If the question is in a group, copy the Data Column Name of the group
+   too.
+
+A question in a group has the path `group name/question name`. For
+example, `Feedback_Type` in the group `coding` has the path
+`coding/Feedback_Type`. Each form has its own group names. If you do not
+give a group a name, the form builder gives it a random name, such as
+`group_ny34j28`. If you rename a group, deploy the form and update the
+paths in the wrapper.
+
+The column headers of Data > Table also show the paths. The XML file of
+the form (Form > Download > XML) shows them too.
+
+## Step 4: Add the REST service
+
+In the form, open Settings > REST Services, and click Register a new
+service. Fill in:
 
 | Setting | Value |
 |---|---|
+| Name | Any name, for example `QFA coding` |
 | Endpoint URL | `https://<qfa-host>/v1/kobo/assign-codes` |
+| Enabled | On |
+| Receive emails notifications | On. Kobo sends you an email when a call fails. |
 | Type | JSON |
 | Security | No Authorization |
+| Select fields subset | Leave empty |
 | Header `Authorization` | `Bearer <QFA API key>` |
-| Header `X-Kobo-Token` | `<API token of the QFA Kobo user>` |
-| Custom wrapper | See below |
+| Header `X-Kobo-Token` | The token from step 2, without `Token` in front |
+| Custom wrapper | One of the wrappers below |
+
+Leave Select fields subset empty. A subset removes `_id` and
+`__version__` from the submission, and QFA needs them.
+
+Wrapper for option A. Replace `<group>` and the question names with the paths from step 3:
+
+```text
+{
+  "submission": %SUBMISSION%,
+  "content_field": "Feedback_Message",
+  "target_fields": {
+    "codes": null,
+    "coding_level_1": "<group>/Feedback_Type",
+    "coding_level_2": "<group>/Feedback_Category",
+    "coding_level_3": "<group>/Feedback_Code"
+  },
+  "max_codes": 1
+}
+```
+
+If the questions are not in a group, leave out `<group>/`. For a form with two
+levels, leave out `coding_level_3`. Keep `max_codes` at
+`1`, because a select question holds one answer.
+
+Wrapper for option B. Put your coding framework in `coding_levels`:
 
 ```text
 {
@@ -61,89 +153,86 @@ In the form, open Settings > REST Services and add a service:
       ]}
     ]}
   ]},
-  "max_codes": 3,
-  "confidence_threshold": 0.5
+  "max_codes": 3
 }
 ```
+
+Kobo replaces `%SUBMISSION%` with the submission. Do not put quotes around
+it.
+
+## Step 5: Test
+
+1. Open the form and send a submission with a clear feedback message.
+2. Open Settings > REST Services, and open the service. The log must show
+   status `202` for the submission.
+3. Wait one or two minutes, and open Data > Table.
+4. Make sure that the select questions (option A) or `qfa_codes` (option B)
+   have a value.
+
+If the feedback message is empty, QFA does not code it. The select
+questions then stay empty.
+
+## Troubleshooting
+
+| What you see | Cause and fix |
+|---|---|
+| REST service log: `401` | The QFA API key is wrong. Check the `Authorization` header. It must start with `Bearer `. |
+| REST service log: `404` `Not Found` | The Endpoint URL is wrong. It must end with `/v1/kobo/assign-codes`. |
+| REST service log: `422` | The wrapper or a header is wrong. The response names the field, for example `body.submission` (wrapper key) or `header.x-kobo-token` (missing header). |
+| Log shows `202`, but the form does not change | QFA did not read the form or did not write to it. Give the QFA team the `request_id` from the log. |
+| The select questions are empty for clear feedback | A question path in `target_fields` is wrong, or the token cannot view the form. |
+
+The QFA team can find the reason in the QFA logs with the `request_id`:
+
+- `Kobo form unreadable`: QFA did not read the framework. The log gives
+  the reason, for example a wrong path or a missing choice filter.
+- `Kobo coding failed`: the coding failed.
+- `Kobo write-back failed`: Kobo refused the write. `HTTP 401` or `HTTP 403`
+  means a wrong token or a missing permission. `HTTP 404` means that the
+  form is not on `https://kobo.ifrc.org`.
 
 ## Request fields
 
 | Field | Default | Notes |
 |---|---|---|
-| `submission` | required | Kobo puts the submission here. QFA reads `_id`, `_xform_id_string`, `meta/rootUuid` (else `_uuid`) and the answer under `content_field`. |
+| `submission` | required | Kobo puts the submission here. QFA reads `_id`, `_xform_id_string`, `__version__`, `meta/rootUuid` (else `_uuid`) and the answer under `content_field`. |
 | `content_field` | `content` | The answer that holds the feedback text. A missing or empty answer is not sent to the model. A non-text answer gives 422. |
-| `coding_levels` | read from the form | The coding framework, as in `/v1/assign-codes`. Omit it to read the framework from the form. See below. |
+| `coding_levels` | read from the form | The coding framework, as in `/v1/assign-codes`. If it is missing, `target_fields.coding_level_1` is required, and the level fields must not skip a level. |
 | `max_codes`, `confidence_threshold` | as `/v1/assign-codes` | The coding options. |
 | `target_fields.codes` | `qfa_codes` | Receives the code names. `null` skips it. |
 | `target_fields.explanation` | `qfa_explanation` | Receives the explanations. `null` skips it. |
-| `target_fields.coding_level_1` to `_3` | none | Receive the code `id` of each level of the best code. See below. |
+| `target_fields.coding_level_1` to `_3` | none | Receive the code `id` of each level of the best code. |
 
-The `X-Kobo-Token` header is required (422 without it). QFA writes to the
-Kobo server in `KOBO_SERVER_URL`, by default `https://kobo.ifrc.org`. The
-form must be on that server.
+The `X-Kobo-Token` header is required (422 without it). QFA calls only the
+Kobo server in `KOBO_SERVER_URL`, by default `https://kobo.ifrc.org`.
+
+When `coding_levels` is missing, QFA reads the form version of the
+submission (`__version__`). It uses the Kobo API with the same token. The
+permission to edit submissions includes the permission to view the form.
+QFA builds the framework from the choice lists: choice names become code
+ids, and labels become code names. QFA keeps the framework per form version
+in memory. If a submission has no version, QFA reads the deployed form.
 
 ## What the form receives
 
 The response is `202` with `{"status": "accepted", "submission_id": 42, "request_id": "..."}`.
-Kobo shows it in the REST service log. The fields change some seconds or
-minutes later:
+The fields change some seconds or minutes later:
 
-| Result | `qfa_codes` | `qfa_explanation` |
-|---|---|---|
-| Codes applied | `Water > Distribution > Waiting times; Health` | `1. <why code 1>` and `2. <why code 2>` on separate lines |
-| No code, or empty text | empty | The `NO CODING APPLIED.` text with the reason |
-| Coding failed | empty | `QFA ERROR: coding failed (request id <id>). Contact the QFA team.` |
+| Result | `coding_level_1` to `_3` | `codes` | `explanation` |
+|---|---|---|---|
+| Codes applied | Choice names of the best code | `Water > Distribution > Waiting times; Health` | `1. <why code 1>` and `2. <why code 2>` on separate lines |
+| No code, or empty text | empty | empty | The `NO CODING APPLIED.` text with the reason |
+| Coding failed | empty | empty | `QFA ERROR: coding failed (request id <id>). Contact the QFA team.` |
+| Framework not readable | empty | empty | `QFA ERROR: could not read the coding framework of the form (request id <id>). Contact the QFA team.` |
 
-If the write to Kobo fails, QFA tries once more for a network error or a
-5xx status. After that, only the QFA logs show the error. Look for
-`Kobo write-back failed` with the submission id.
-
-## Fill select questions
-
-A form can hold the coding framework as up to three cascading select
-questions, for example type, category and code. A choice filter such as
-`level1=${Feedback_Type}` links each level to the level above. QFA reads the
-framework from these questions and writes the choice name of each level
-back, so the answers are valid choices.
-
-1. Leave `coding_levels` out of the wrapper.
-2. Set `coding_level_1`, `coding_level_2` and `coding_level_3` in
-   `target_fields` to the paths of the questions. Use fewer levels if the
-   form has fewer.
-3. Set `max_codes` to `1`, because a select question holds one value.
-
-```text
-{
-  "submission": %SUBMISSION%,
-  "content_field": "Feedback_Message",
-  "target_fields": {
-    "codes": null,
-    "coding_level_1": "group_ny34j28/Feedback_Type",
-    "coding_level_2": "group_ny34j28/Feedback_Category",
-    "coding_level_3": "group_ny34j28/Feedback_Code"
-  },
-  "max_codes": 1
-}
-```
-
-QFA reads the form version of the submission (`__version__`) through the
-Kobo API with the token from `X-Kobo-Token`. The permission to edit
-submissions includes the permission to view the form. QFA keeps the
-framework per form version in memory, so it reads each version once per
-process. If a submission has no version, QFA reads the deployed form each
-time.
-
-QFA writes the levels of the code with the highest confidence. A level that
-the code does not reach, no code, or a failed coding gives an empty value.
-If QFA cannot read the framework, the explanation field gets
-`QFA ERROR: could not read the coding framework of the form`, and the logs
-show `Kobo form unreadable` with the reason.
-
-You can also send `coding_levels` with the choice names as `id`. QFA then
-does not read the form.
+A level that the best code does not reach gets an empty value. If the
+write to Kobo fails, QFA tries once more for a network error or a 5xx
+status.
 
 ## Limits
 
+- QFA codes only new submissions. Kobo does not call the REST service again
+  when someone edits a submission.
 - QFA codes at most `KOBO_MAX_CONCURRENT_JOBS` submissions at the same time
   ([settings](../operations/settings-reference.md)). The others wait.
 - If `KOBO_MAX_PENDING_JOBS` jobs already run or wait, QFA returns 503
