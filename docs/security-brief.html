@@ -335,6 +335,7 @@
       <ul>
         <li><strong>Static security scanning</strong> (CodeQL) and security-focused lint checks run on every change.</li>
         <li><strong>Automated dependency scanning</strong> keeps third-party libraries patched. Patch and minor updates merge without a human review only after all required checks pass and a 3-day cooldown. Major updates need a human review.</li>
+        <li><strong>Production images</strong> exclude documentation tools such as Sphinx and Docutils.</li>
         <li><strong>Model integrity:</strong> spaCy models use official release files pinned by SHA-256 hash.</li>
         <li>Architectural boundaries are <strong>enforced by the build</strong>, not convention — the privacy-sensitive core stays isolated from vendor code.</li>
         <li>Releases require a <strong>named human's sign-off</strong> before reaching staging or production.</li>

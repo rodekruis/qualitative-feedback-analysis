@@ -62,12 +62,12 @@ dependencies = [
 ]
 
 [tool.uv]
-# Oldest uv that reads dependency-metadata for the spaCy model wheel offline.
-# CI and the Dockerfile pin an exact version: change all three together.
-required-version = ">=0.13.14"
+# Keep this floor compatible with GitHub's hosted Dependabot uv updater.
+required-version = ">=0.13.7"
 constraint-dependencies = [
     # GHSA-6q48-6c7w-9gw2: exclude the affected emSign root.
     "certifi>=2026.10.19",
+    "docutils>=0.23.1", # GHSA-c3cf-rq9c-2hg9
     # Security floors for the model cache and installer tooling.
     "filelock>=4.2.1",
     "setuptools>=84.1.0",
@@ -213,12 +213,15 @@ dev = [
     "ty>=0.0.75,<1.4.0",
 ]
 docs = [
-    "sphinx>=7",
+    "sphinx>=9.2",
     "myst-parser>=2",
     "sphinxcontrib-mermaid>=0.9",
     "sphinx-autobuild>=2024.4",
     "pydata-sphinx-theme>=0.17.1",
 ]
+
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.13" }
 
 [tool.importlinter]
 root_packages = ["qfa"]
