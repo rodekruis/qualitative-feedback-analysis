@@ -16,8 +16,14 @@ from qfa.domain.ports import RequestTracePort
 from qfa.services.call_context import current_call_context, otel_context_for
 
 
-def set_trace_attributes(span: Span, tags: Sequence[str]) -> None:
-    """Set the trace tags and the deployed version/commit trace metadata."""
+def set_trace_attributes(
+    span: Span, tags: Sequence[str], references: Mapping[str, str]
+) -> None:
+    """Set the trace tags and the trace metadata.
+
+    The metadata holds the deployed version/commit plus ``references``,
+    the request's ``CallContext.trace_metadata``.
+    """
     span.set_attribute("langfuse.trace.tags", json.dumps(tags))
     span.set_attribute(
         "langfuse.trace.metadata",
@@ -25,6 +31,7 @@ def set_trace_attributes(span: Span, tags: Sequence[str]) -> None:
             {
                 "deployed_version": qfa.__version__,
                 "deployed_commit": os.environ.get("GIT_SHA", "unknown"),
+                **references,
             }
         ),
     )
@@ -55,7 +62,7 @@ def emit_error_event(
         span.set_attribute("langfuse.observation.metadata", json.dumps(metadata))
         if ctx is not None:
             span.set_attribute("langfuse.user.id", ctx.tenant_id)
-            set_trace_attributes(span, [ctx.operation])
+            set_trace_attributes(span, [ctx.operation], ctx.trace_metadata)
         span.set_status(Status(StatusCode.ERROR, status_message))
 
 

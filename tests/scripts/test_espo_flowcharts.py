@@ -516,3 +516,33 @@ def test_flowchart_references_point_backwards(path):
             if node.get(key):
                 assert node[key] in seen, f"{path.name}: {node['id']}.{key}"
         seen.add(node["id"])
+
+
+@pytest.mark.parametrize(
+    ("filename", "record_header"),
+    [
+        ("Feedback_saving_flowchart.csv", "X-Espo-Feedback-Id"),
+        ("Insight_creation_flowchart.csv", "X-Espo-Insight-Id"),
+        ("Community_meeting_summary_flowchart.csv", "X-Espo-Meeting-Id"),
+    ],
+)
+def test_qfa_requests_send_espo_trace_references(filename, record_header):
+    """Every QFA call names its instance, process run and record (#573)."""
+    nodes = _nodes(FLOWCHART_DIR / filename)
+    actions = [action for node in nodes for action in node.get("actionList") or []]
+    formulas = "\n".join(action.get("formula") or "" for action in actions)
+    requests = [action for action in actions if "headers" in action]
+
+    # A formula's $$x is stored as process variable "$x", which {$$x} in a
+    # header does not read; a local $x is variable "x", which it does.
+    assert "$espoProcessId = bpm\\processEntity\\attribute('id');" in formulas
+    assert "$espoRecordId = id;" in formulas
+    assert "$$espo" not in formulas
+    assert "record\\exists('AppSecret', 'name=', 'QFA_ESPO_INSTANCE')" in formulas
+    assert requests
+    for request in requests:
+        assert request["headers"][1:] == [
+            "X-Espo-Instance: {$$espoInstance}",
+            "X-Espo-Process-Id: {$$espoProcessId}",
+            f"{record_header}: {{$$espoRecordId}}",
+        ]

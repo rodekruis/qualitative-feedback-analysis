@@ -493,7 +493,8 @@ class LiteLLMClient(LLMPort):
         call, tagged with ``tenant_id`` and, inside an active
         ``current_call_context`` (unset for scripts/tests outside an HTTP
         request), the orchestrator ``operation`` plus the deployed
-        ``version``/``commit`` as trace metadata. Also tagged (and named)
+        ``version``/``commit`` and the context's ``trace_metadata`` as
+        trace metadata. Also tagged (and named)
         as a judge call inside an active ``judge_call()`` block (see
         ``qfa.services.call_context``) — every current judge call site
         wraps itself in one. Opened with ``context=otel_context_for(ctx.call_id)``
@@ -577,7 +578,7 @@ class LiteLLMClient(LLMPort):
                 )
             if ctx is not None:
                 tags = [ctx.operation, "judge"] if is_judge else [ctx.operation]
-                set_trace_attributes(span, tags)
+                set_trace_attributes(span, tags, ctx.trace_metadata)
             try:
                 response = await self._complete_impl(
                     system_message, user_message, tenant_id, response_model, timeout

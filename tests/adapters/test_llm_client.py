@@ -349,6 +349,43 @@ class TestLiteLLMClientLangfuseSpan:
         }
 
     @pytest.mark.asyncio
+    async def test_span_carries_the_call_scope_trace_metadata(self, monkeypatch):
+        """EspoCRM references from the request join the trace metadata (#573)."""
+        from uuid import uuid4
+
+        import qfa
+        from qfa.domain.usage_models import Operation
+        from qfa.services.call_context import call_scope
+
+        monkeypatch.setenv("GIT_SHA", "deadbeef")
+        references = {
+            "espo_instance": "crm.example.org",
+            "espo_process_id": "69e1fd8d40608eaa5",
+        }
+        client, exporter = _client_with_span_capture()
+        with (
+            patch(
+                "qfa.adapters.llm_client.acompletion",
+                new_callable=AsyncMock,
+                return_value=_make_mock_response(),
+            ),
+            patch("qfa.adapters.llm_client.completion_cost", return_value=0.0),
+        ):
+            async with call_scope(
+                TENANT_ID, Operation.SUMMARIZE, uuid4(), trace_metadata=references
+            ):
+                await client.complete(
+                    SYSTEM_MSG, USER_MSG, TENANT_ID, str, timeout=TIMEOUT
+                )
+
+        span = exporter.get_finished_spans()[0]
+        assert json.loads(span.attributes["langfuse.trace.metadata"]) == {
+            "deployed_version": qfa.__version__,
+            "deployed_commit": "deadbeef",
+            **references,
+        }
+
+    @pytest.mark.asyncio
     async def test_span_is_suffixed_and_tagged_as_judge_inside_judge_call(self):
         """A judge call is distinguishable from the generation call it grades.
 
