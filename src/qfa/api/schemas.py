@@ -25,7 +25,7 @@ from pydantic import (
 )
 
 from qfa.api.html_text import html_to_text
-from qfa.domain.clustering_models import TrendPeriod
+from qfa.domain.coding_trend_models import TrendPeriod
 
 logger = logging.getLogger(__name__)
 
@@ -512,7 +512,6 @@ class ApiAnalyzeRequest(ApiBulkInferenceRequestBase):
                         },
                     ],
                     "prompt": "Summarize the main themes and sentiment of the feedback.",
-                    "mode": "single_pass",
                 },
             ],
         },
@@ -522,14 +521,6 @@ class ApiAnalyzeRequest(ApiBulkInferenceRequestBase):
         min_length=1,
         max_length=4_000,
         description="Analysis instruction for the model.",
-    )
-    mode: Literal["single_pass", "hierarchical"] = Field(
-        default="single_pass",
-        description=(
-            "Analysis mode. ``single_pass`` (default) runs a single LLM call"
-            " within the token cap. ``hierarchical`` runs embed → cluster → map"
-            " → reduce over corpora larger than the single-call cap (#124)."
-        ),
     )
     period: TrendPeriod | None = Field(
         default=None,
@@ -563,9 +554,7 @@ class ApiCodingTrendCell(BaseModel):
 class ApiCodingTrends(BaseModel):
     """Deterministic code-by-period frequency table.
 
-    Built from record metadata without an LLM call. Populated for both
-    ``single_pass`` and ``hierarchical`` modes (it depends only on
-    metadata, not on the analysis pipeline). ``null`` when the required
+    Built from record metadata without an LLM call. ``null`` when the required
     metadata fields are absent from every record.
     """
 
@@ -594,14 +583,6 @@ class ApiAnalyzeBulkResponse(ApiBulkInferenceResponseBase):
             " future LLM-generated title can be passed in without a schema break."
         ),
     )
-    uncertainty_explanation: str | None = Field(
-        default=None,
-        description=(
-            "For ``mode=hierarchical``, an explanation built from the per-chunk"
-            " judge scores; ``null`` for ``single_pass``, whose judge runs after"
-            " the response and reports to Langfuse only."
-        ),
-    )
     feedback_record_count: int = Field(
         description=(
             "Number of feedback and community meeting records that were"
@@ -609,21 +590,11 @@ class ApiAnalyzeBulkResponse(ApiBulkInferenceResponseBase):
         ),
     )
     request_id: str = Field(description="Unique identifier for this request.")
-    confidence: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Coverage-weighted mean of per-chunk judge quality scores "
-            "(the weighted composite of faithfulness, coverage and "
-            "clarity). Populated only for ``mode=hierarchical``."
-        ),
-    )
     coding_trends: ApiCodingTrends | None = Field(
         default=None,
         description=(
-            "Deterministic code-by-period frequency table. Populated for"
-            " both modes from feedback records whenever metadata contains"
+            "Deterministic code-by-period frequency table. Populated"
+            " from feedback records whenever metadata contains"
             " parseable date+code fields; meeting-only requests return null."
         ),
     )

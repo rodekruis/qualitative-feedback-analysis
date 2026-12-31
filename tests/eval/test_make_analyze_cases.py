@@ -169,7 +169,6 @@ def test_build_cases_builds_one_case_per_english_prompt() -> None:
     assert case["input"] == {
         "prompt_id": "P01",
         "prompt": "Summarise the themes",
-        "mode": "single_pass",
         "output_language": "English",
         "record_ids": [r["id"] for r in send_order(records)],
     }

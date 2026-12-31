@@ -1,7 +1,7 @@
 r"""Generate the COVID-19 trend-detection benchmark corpus.
 
 Helper script (run manually, not in CI). The output is a labelled benchmark
-for ``POST /v1/analyze`` with ``mode=hierarchical``: every record carries a
+for ``POST /v1/analyze``: every record carries a
 known ``created`` and a fraction of records sit on auto-selected
 "carrier" codes whose dates trace a designed temporal pattern (spike,
 emerging, declining, step, cross-code, rumour).

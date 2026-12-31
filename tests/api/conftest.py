@@ -131,19 +131,7 @@ class FakeService:
         request: AnalysisRequestModel,
         deadline: datetime,
     ) -> AnalysisResultModel:
-        """Fake single-pass analyze; raises configured error or returns canned result."""
-        self.last_analyze_request = request
-        if self._error is not None:
-            raise self._error
-        return self._analyze_result
-
-    async def analyze_hierarchical(
-        self,
-        request: AnalysisRequestModel,
-        deadline: datetime,
-        anonymize: bool = True,
-    ) -> AnalysisResultModel:
-        """Fake hierarchical analyze; delegates to the same canned result as single-pass."""
+        """Fake analyze; raises configured error or returns canned result."""
         self.last_analyze_request = request
         if self._error is not None:
             raise self._error

@@ -51,13 +51,10 @@ from analyze_scorers import JUDGE_SCORE_NAMES, judge_scores, score_answer
 EXPERIMENT_NAME = "analyze-bulk"
 
 # Every prompt name the analyze flows can tag a call with (#398). Recorded
-# unconditionally rather than per item: a dataset mixes single_pass and
-# hierarchical items (see ``item.input["mode"]``), and a run's metadata is
-# one dict for the whole experiment, not one per item.
+# once per run: a run's metadata is one dict for the whole experiment, not
+# one per item.
 ANALYZE_PROMPTS = (
     "analyze-single-pass-system",
-    "analyze-hierarchical-map-system",
-    "analyze-hierarchical-reduce-system",
     "analyze-judge",
 )
 
@@ -77,7 +74,7 @@ JUDGE_TRACE_TIMEOUT_SECONDS = 60.0
 JUDGE_POLL_INTERVAL_SECONDS = 2.0
 JUDGE_OBSERVATION_NAME = "analyze:judge"
 
-# The single_pass judge runs after the response (#520), so its scores reach
+# The judge runs after the response (#520), so its scores reach
 # the request's trace one judge call plus one ingestion lag later.
 JUDGE_SCORES_TIMEOUT_SECONDS = 120.0
 
@@ -163,7 +160,6 @@ def resolve_records(
 
 def build_request_body(
     prompt: str,
-    mode: str,
     output_language: str,
     records: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
@@ -180,7 +176,6 @@ def build_request_body(
     """
     return {
         "prompt": prompt,
-        "mode": mode,
         "output_language": output_language,
         "feedback_records": [
             {
@@ -247,7 +242,7 @@ def _make_analyze(
 ) -> Callable[..., Any]:
     """Bind the harness's collaborators into a task matching Langfuse's ``TaskFunction`` shape.
 
-    With ``langfuse``, an ``ok`` single_pass case also waits for its judge
+    With ``langfuse``, an ``ok`` case also waits for its judge
     scores on the request's trace and adds them to the output.
     """
 
@@ -259,7 +254,6 @@ def _make_analyze(
         resolved = resolve_records(records, item.input["record_ids"])
         body = build_request_body(
             item.input["prompt"],
-            item.input["mode"],
             item.input["output_language"],
             resolved,
         )
@@ -295,7 +289,7 @@ def _make_analyze(
 
         request_id = response.headers.get("x-request-id")
         judge = {}
-        if langfuse is not None and request_id and item.input["mode"] == "single_pass":
+        if langfuse is not None and request_id:
             judge = await asyncio.to_thread(
                 read_judge_scores, langfuse, request_id.replace("-", "")
             )
@@ -372,11 +366,9 @@ def save_answers(item_results: Sequence[Any], run_name: str) -> Path:
 
     Holds everything ``score_answer`` needs — the answer, the key and the
     ids that were sent — so a changed scorer can be tried on a finished
-    run at no cost. ``faithfulness`` and ``uncertainty_explanation`` ride
-    along for the review of a low-faithfulness case. Since #520 the
-    single_pass ``faithfulness`` comes from the request's Langfuse trace,
-    and its ``uncertainty_explanation`` is null. A case that is not ``ok``
-    has a null ``analysis``.
+    run at no cost. ``faithfulness``, from the request's
+    Langfuse trace, rides along for the review of a low-faithfulness case.
+    A case that is not ``ok`` has a null ``analysis``.
     """
     ANSWERS_DIR.mkdir(parents=True, exist_ok=True)
     path = ANSWERS_DIR / f"{run_name}.jsonl"
@@ -393,9 +385,6 @@ def save_answers(item_results: Sequence[Any], run_name: str) -> Path:
                         "outcome": output.get("outcome"),
                         "analysis": output.get("analysis"),
                         "faithfulness": output.get("faithfulness"),
-                        "uncertainty_explanation": output.get(
-                            "uncertainty_explanation"
-                        ),
                         "key": item.expected_output,
                         "record_ids": item.input["record_ids"],
                     },

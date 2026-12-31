@@ -38,7 +38,7 @@ Hexagonal architecture. Key concepts:
   method, not by swapping service implementations (see ADR-011).
   Epic #112 extracted `SensitivityService` (detect_sensitive_content,
   #263), `CodingService` (assign_codes, #265), `AnalyzeService`
-  (analyze_bulk, analyze_hierarchical, #266) and `SummarizeService`
+  (analyze_bulk, #266) and `SummarizeService`
   (summarize_bulk, summarize, #264) out of the former `Orchestrator`
   god class, which #267 deleted once empty. Do not reintroduce a
   shared class that every use case hangs off of — each new use case
@@ -112,7 +112,7 @@ Earns more than a summary line:
 - a contract the signature doesn't show — preconditions, invariants, what it raises
 - units, bounds, or formats a type can't carry (`timeout: float` — seconds? ms?)
 - caller-visible behaviour that would surprise — mutation, ordering, idempotency,
-  cost (an LLM or embedding call), retries
+  cost (an LLM call), retries
 - a pointer to the *why* when it isn't obvious (link the ADR, don't restate it)
 
 Does not:

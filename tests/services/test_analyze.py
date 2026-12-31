@@ -1,12 +1,10 @@
-"""Tests for ``AnalyzeService.analyze_bulk`` (the ``single_pass`` mode).
+"""Tests for ``AnalyzeService.analyze_bulk``.
 
 Moved here from ``test_orchestrator.py`` when the analyse use case was
 extracted out of ``Orchestrator`` (#266). The service is built over the
 *real* ``LLMCallExecutor`` (ADR-017 decision 3) with the orchestrator
 suite's ``FakeLLMPort`` / ``FakeAnonymizer`` behind it, so nothing about
 the call scaffolding is stubbed out.
-
-The hierarchical mode has its own file: ``test_analyze_hierarchical.py``.
 """
 
 import asyncio
@@ -134,8 +132,6 @@ def _build_analyze_service(
         executor=executor,
         llm=llm,
         anonymizer=anonymizer,
-        settings=settings,
-        max_total_tokens=max_total_tokens,
         **kwargs,
     )
 
@@ -695,7 +691,6 @@ class TestAnalyzeHappyPath:
         await _drain(service)
 
         assert "Top themes are A and B." in result.result
-        assert result.uncertainty_explanation is None
         assert len(fake_llm.calls) == 2
 
     @pytest.mark.asyncio
@@ -715,13 +710,10 @@ class TestAnalyzeHappyPath:
         assert "<feedback_record id=" in user_msg
 
     @pytest.mark.asyncio
-    async def test_single_pass_populates_coding_trends_from_metadata(self, settings):
-        """single_pass returns the deterministic coding_trends table when metadata permits.
+    async def test_populates_coding_trends_from_metadata(self, settings):
+        """analyze_bulk returns the deterministic coding_trends table when metadata permits.
 
-        Why: the table is built from input metadata, not from the LLM call
-        or chunking — it is a free win for single_pass. This test pins
-        the contract so a future refactor can't silently revert it to
-        hierarchical-only without breaking the assertion. The
+        Why: the table is built from input metadata, not from the LLM call. The
         ``period`` defaults to ``week`` server-side; this test uses
         ``period="month"`` on the request so the assertion can compare
         against ``YYYY-MM`` labels without depending on ISO-week
@@ -837,7 +829,7 @@ class TestAnalyzePromptVersions:
     """Each generation/judge call in ``analyze_bulk`` carries its own prompt name/version (#398)."""
 
     @pytest.mark.asyncio
-    async def test_single_pass_call_carries_its_prompt_name_and_version(self, settings):
+    async def test_call_carries_its_prompt_name_and_version(self, settings):
         fake_llm = _judging_llm(analysis="analysis text")
         service = _build_analyze_service(
             fake_llm,
@@ -876,7 +868,7 @@ class TestAnalyzePromptVersions:
 
 
 class TestAnalyzeJudgeAfterResponse:
-    """The single_pass judge runs after ``analyze_bulk`` returns (#520)."""
+    """The judge runs after ``analyze_bulk`` returns (#520)."""
 
     @pytest.mark.asyncio
     async def test_returns_before_the_judge_finishes(self, settings):

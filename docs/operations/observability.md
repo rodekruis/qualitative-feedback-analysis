@@ -66,8 +66,7 @@ LLM provider rejected request: model=azure/gpt-5.4 response_format=json_schema s
    never run it against real feedback or a production tenant.
 
 This diagnostic only fires for a call site that requests structured output.
-**No judge call site does.** All five judge calls (the `analyze` judge, the
-hierarchical leaf judge, both `summarize`/`summarize_bulk` judges, and the
+**No judge call site does.** All judge calls (the `analyze` judge, both `summarize`/`summarize_bulk` judges, and the
 `assign_codes` per-level judge) parse a free-text reply instead of requesting a
 `response_format` — confirmed that the judge deployment
 (`azure_ai/mistral-medium-3-5`) rejects *any* `response_format`, structured or
@@ -81,48 +80,17 @@ example above is one of those, not a judge call.
 
 ## Pipeline timing
 
-Hierarchical analysis (`mode=hierarchical`) logs where wall-clock time goes, so a
-slow run can be diagnosed from logs alone — no profiler attach required.
-`analyze_bulk` (`mode=single_pass`) and `summarize_bulk` log the same
-`anonymisation: N record(s) in <seconds>s` line for their one
-anonymise-before-LLM step, at INFO — both paths have only that one pre-LLM phase
-to account for, so they don't need the per-phase breakdown below.
+Two log lines show where the time of a request goes:
 
-- **Per phase, at INFO** — `AnalyzeService.analyze_hierarchical` logs a `starting
-  <phase>` line *before* each potentially slow step (embedding, clustering, map,
-  reduce, then judge) and a `<phase> … in <seconds>s` line after it, plus a closing
-  one-line breakdown: `analyze_hierarchical done in 87.7s (anonymise=… embed=…
-  cluster=… map=… reduce=… judge=…)`. Reduce runs *before* the judges (the
-  synthesis is the deliverable and gets slot priority; the judges only feed the
-  confidence), so the two are timed separately. The map line reports the
-  concurrency cap (`up to N concurrent LLM call(s)`). These lines carry only
-  record/chunk counts and durations.
-- **Per chunk and per LLM call, at DEBUG** — each map chunk logs a `starting map
-  chunk i/N` line and a `done` line; each leaf judge logs a `starting`/`done` line
-  with its score (or `excluded` when the chunk could not be judged). The reduce
-  phase is a *recursive* tree-reduce rather than a flat fan-out; rather than log
-  every call, it emits a single line each time it has to split (`N partial(s)
-  exceed the token budget; tree-reducing in K group(s)`), so a multi-level
-  synthesis is visible without one line per group. The per-chunk `done` lines
-  split their duration into `queued=<s>` (time waiting for a
-  concurrency slot) and `call=<s>` (the LLM round-trip after the slot was
-  acquired), so a long chunk caused by queue backlog is distinguishable from a
-  genuinely slow call. Each LLM round-trip also logs `model`, `latency`,
-  `prompt_tokens`, `completion_tokens`, and `cost` from the `LiteLLMClient`
-  adapter, and its per-attempt timeout plus the retry budget. DEBUG (not INFO)
-  because hierarchical mode fans out one call per chunk plus judges and reduces —
-  at INFO this would flood the log. Because map runs concurrently, these per-chunk
-  lines interleave.
+- `anonymisation: N record(s) in <seconds>s`, at INFO, from `analyze_bulk` and
+  `summarize_bulk`.
+- One line per LLM call, at DEBUG, from `LiteLLMClient`: `model`, `latency`,
+  `prompt_tokens`, `completion_tokens`, and `cost`.
 
-All of these are built from the safe-to-log list above; none interpolate
-feedback text, prompts, or model output. The timing itself comes from
-`qfa.utils.timed`, a context manager that measures a block and deliberately does
-**not** log — the caller owns the message and keeps it content-free.
+Both lines hold only fields from the safe-to-log list above. The timing comes
+from `qfa.utils.timed`, which measures a block and does **not** log.
 
-Raise the app log level to `INFO` (`LOG_LOGLEVEL=info`) to keep the phase
-breakdown while dropping the per-call/per-chunk noise.
-
-## Judge components (single_pass)
+## Judge components
 
 Each successful `analyze_bulk` judge emits one INFO line:
 
@@ -132,12 +100,11 @@ judge components: call_id=<uuid> faithfulness=0.900 coverage=0.800 clarity=0.400
 
 `call_id` is the same UUID as `X-Request-ID` and `llm_calls.call_id`, so the
 line joins the cost rows for that request. Outside an HTTP request it is `-`.
-Hierarchical keeps only its per-chunk DEBUG line until per-chunk aggregation
-lands. The uncertainty explanation is LLM free text and is never logged.
+The uncertainty explanation is LLM free text and is never logged.
 
 ### Judges after the response (bulk endpoints)
 
-The `analyze_bulk` (`single_pass`) and `summarize_bulk` judges run after the
+The `analyze_bulk` and `summarize_bulk` judges run after the
 response is sent, in a background task (#520, ADR-027). Expect these effects:
 
 - The log line and the Langfuse scores appear seconds after the request log
@@ -164,11 +131,8 @@ Use it to filter scores by endpoint in a Langfuse dashboard. The
 `analyze` or `summarize_aggregate` (see
 [EspoCRM integration](../integrations/espo-crm.md#flowcharts)).
 
-`single_pass` sends one set of four scores per request, from
-`AnalyzeService.analyze_bulk`. Hierarchical sends one set per chunk, from
-each leaf judge: a request-level average would hide which chunk the judge
-scored. Both `summarize` and `summarize_bulk` send one set per request, the
-same as `single_pass`.
+`analyze_bulk`, `summarize`, and `summarize_bulk` each send one set of four
+scores per request.
 
 `assign_codes` sends a different shape. Its judge reports one score per
 hierarchy level, not the four-component set above.
@@ -229,7 +193,7 @@ If the database is down, both endpoints return 503 with `code=usage_backend_unav
 
 This is a fourth channel, next to Postgres usage and the two Azure signals below. Every LLM call also produces one span in a self-hosted [Langfuse](https://langfuse.com) instance, sent over OpenTelemetry (OTLP/HTTP). `qfa.api.composition.build_langfuse_tracer` builds the tracer that `LiteLLMClient.complete` wraps each call in.
 
-This channel is for browsing individual calls, including the map, reduce, and judge calls of hierarchical analysis. Postgres (`GET /v1/usage`) remains the source of truth for total cost and token counts.
+This channel is for browsing individual calls, including judge calls. Postgres (`GET /v1/usage`) remains the source of truth for total cost and token counts.
 
 For a plain-English tour of what Langfuse shows, written for non-developers, see [QFA in Langfuse](langfuse-guide.html).
 
@@ -248,7 +212,7 @@ Each span carries these attributes:
 - `langfuse.observation.usage_details` and `langfuse.observation.cost_details` (JSON, holding token counts and cost)
 - `langfuse.observation.prompt.name` and `langfuse.observation.prompt.version`, set only when the call site named a prompt from `qfa.services.prompt_registry.SYSTEM_PROMPTS` and that name has a version in `GET /v1/health`'s `prompts` field (#398)
 
-A judge call is marked apart from the generation call it grades. This covers the leaf judges of hierarchical analysis, and the per-record and per-level judges in `summarize` and `coding`. Its span name gets a `:judge` suffix, for example `summarize:judge`, and its tags gain a `"judge"` entry. `qfa.services.call_context.judge_call` sets this. Every current judge call site wraps itself in it. A generation call's name and tags stay exactly as they were before this marker existed.
+A judge call is marked apart from the generation call it grades. This covers the `analyze` judge, and the per-record and per-level judges in `summarize` and `coding`. Its span name gets a `:judge` suffix, for example `summarize:judge`, and its tags gain a `"judge"` entry. `qfa.services.call_context.judge_call` sets this. Every current judge call site wraps itself in it. A generation call's name and tags stay exactly as they were before this marker existed.
 
 A request over `LLM_MAX_TOTAL_TOKENS` fails with 413 before any LLM call, so it has no generation span. `LLMCallExecutor.check_token_limit` calls `LLMPort.record_token_limit_exceeded` before it raises, and `LiteLLMClient` emits one span for the rejection:
 
@@ -456,7 +420,7 @@ Four metric alert rules are provisioned in `infra/observability.tf`, all routed 
 | High CPU | `CpuPercentage` | >85% for 5 min | 2 |
 | High memory | `MemoryPercentage` | >85% for 5 min | 2 |
 
-Thresholds are identical across environments, but the hardware under them is not: prd runs 1 vCPU (`P0v3`) against dev/staging's 2 (`B2`), so the startup CPU spike from loading the embedding model sits closer to the 85% line on prd. Sustained firing of `high_cpu` or `high_memory` on prd is the trigger to move prd to `P1v3` ([ADR-019](../adr/019-per-environment-app-service-plan-sizing.md)), not to raise the threshold further.
+Thresholds are identical across environments, but the hardware under them is not: prd runs 1 vCPU (`P0v3`) against dev/staging's 2 (`B2`), so the startup CPU spike from loading the spaCy models sits closer to the 85% line on prd. Sustained firing of `high_cpu` or `high_memory` on prd is the trigger to move prd to `P1v3` ([ADR-019](../adr/019-per-environment-app-service-plan-sizing.md)), not to raise the threshold further.
 
 The health-check alert (severity 1) fires when the App Service platform's built-in health probe of `/v1/health` fails — this is the most direct signal that the container is down or crashed.
 

@@ -2,12 +2,12 @@
 
 :data:`SYSTEM_PROMPTS` is what
 :func:`qfa.api.composition.build_prompt_versions` pushes to Langfuse at
-startup, and what the tests check against. Adding a thirteenth prompt later
+startup, and what the tests check against. Adding a prompt later
 means adding one entry here — every value is imported from its owning
 module, never copied as a duplicate literal, so this registry cannot drift
 from the text an LLM call actually sends.
 
-Each of the 12 names maps to one combined, static prompt. Two rules for
+Each name maps to one combined, static prompt. Two rules for
 what is versioned:
 
 * Where a real call site appends request-specific text to a prompt — the
@@ -22,13 +22,7 @@ what is versioned:
 """
 
 from qfa.services.coding_classifier import _JUDGE_SYSTEM, SYSTEM_PROMPT
-from qfa.services.hierarchical_prompts import (
-    build_map_system_message,
-    build_reduce_system_message,
-)
 from qfa.services.prompt_names import (
-    ANALYZE_HIERARCHICAL_MAP_SYSTEM,
-    ANALYZE_HIERARCHICAL_REDUCE_SYSTEM,
     ANALYZE_JUDGE,
     ANALYZE_SINGLE_PASS_SYSTEM,
     CODING_CLASSIFIER_JUDGE,
@@ -54,16 +48,12 @@ from qfa.services.summarize import (
     _JUDGE_PROMPT,
 )
 
-# Built by the same functions the real call sites use, with
-# output_language=None so each builder's per-request suffix is left out.
+# Built by the same function the real call site uses, with
+# output_language=None so its per-request suffix is left out.
 _ANALYZE_SINGLE_PASS_SYSTEM = build_single_pass_system_message(output_language=None)
-_ANALYZE_HIERARCHICAL_MAP_SYSTEM = build_map_system_message(output_language=None)
-_ANALYZE_HIERARCHICAL_REDUCE_SYSTEM = build_reduce_system_message(output_language=None)
 
 SYSTEM_PROMPTS: dict[str, str] = {
     ANALYZE_SINGLE_PASS_SYSTEM: _ANALYZE_SINGLE_PASS_SYSTEM,
-    ANALYZE_HIERARCHICAL_MAP_SYSTEM: _ANALYZE_HIERARCHICAL_MAP_SYSTEM,
-    ANALYZE_HIERARCHICAL_REDUCE_SYSTEM: _ANALYZE_HIERARCHICAL_REDUCE_SYSTEM,
     ANALYZE_JUDGE: ANALYZE_JUDGE_PROMPT,
     SUMMARIZE_AGGREGATE_SYSTEM: _DEFAULT_AGGREGATE_SUMMARIZATION_PROMPT,
     SUMMARIZE_SINGLE_SYSTEM: _DEFAULT_SUMMARIZATION_PROMPT,

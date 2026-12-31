@@ -32,8 +32,7 @@ from qfa.domain.usage_models import (
 class EvaluationPort(Protocol):
     """Port for recording a named judge-quality score against a live trace.
 
-    Synchronous by design, for the same reason as :class:`EmbeddingPort`:
-    every known implementation is a fast, local, non-raising call — the
+    Synchronous by design: every known implementation is a fast, local, non-raising call — the
     Langfuse client queues the score for background delivery and never
     surfaces a delivery failure to the caller (verified against the
     installed ``langfuse`` client: ``create_score`` catches every
@@ -61,38 +60,6 @@ class EvaluationPort(Protocol):
         endpoint : str
             Operation that produced the score, e.g. ``"summarize"``. Stored
             on the score itself so dashboards can filter scores by endpoint.
-        """
-        ...
-
-
-@runtime_checkable
-class EmbeddingPort(Protocol):
-    """Port for a multilingual text-embedding model.
-
-    Implementations MUST be multilingual: community feedback is
-    multilingual, and a monolingual model would cluster by language
-    instead of theme. ``embed`` returns one dense vector per input text,
-    in input order.
-
-    Synchronous by design: encoding is CPU-bound local computation, not
-    an I/O call (contrast :meth:`LLMPort.complete`). If a future
-    externalised adapter makes embedding I/O-bound, an async variant can
-    be added then.
-    """
-
-    def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
-        """Return one dense embedding vector per input text, in order.
-
-        Parameters
-        ----------
-        texts : tuple[str, ...]
-            The texts to embed. May be empty.
-
-        Returns
-        -------
-        tuple[tuple[float, ...], ...]
-            One vector (tuple of floats) per input text, same length and
-            order as ``texts``. Every vector has the same dimensionality.
         """
         ...
 
@@ -172,7 +139,7 @@ class PromptPort(Protocol):
 
     The repo's hardcoded prompt text (:mod:`qfa.services.prompt_registry`)
     is always the ground truth; this port never feeds text back into a call.
-    Synchronous, like :class:`EvaluationPort` and :class:`EmbeddingPort`: a
+    Synchronous, like :class:`EvaluationPort`: a
     real implementation does blocking network I/O (one ``get_prompt``/
     ``create_prompt`` round trip per name), but :meth:`sync` runs once,
     synchronously, during app startup before the server accepts traffic —

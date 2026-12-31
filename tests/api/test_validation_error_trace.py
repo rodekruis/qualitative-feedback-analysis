@@ -40,8 +40,8 @@ async def traced_client(test_app, exporter):
 
 
 def _invalid_body():
-    """A body with a missing record ``content`` and a bad ``mode`` holding the sentinel."""
-    return {"feedback_records": [{"id": "r1"}], "prompt": "x", "mode": SENTINEL}
+    """A body with a missing record ``content`` and a bad ``period`` holding the sentinel."""
+    return {"feedback_records": [{"id": "r1"}], "prompt": "x", "period": SENTINEL}
 
 
 @pytest.mark.asyncio
@@ -67,7 +67,7 @@ async def test_422_emits_one_span_in_the_request_trace(traced_client, exporter):
         "field": "body.feedback_records.0.feedback.content",
         "type": "missing",
     } in metadata["errors"]
-    assert {"field": "body.mode", "type": "literal_error"} in metadata["errors"]
+    assert {"field": "body.period", "type": "literal_error"} in metadata["errors"]
 
 
 @pytest.mark.asyncio

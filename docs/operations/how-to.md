@@ -111,7 +111,7 @@ stop — replacing the plan detaches and re-attaches the web app, turning a
 restart into a real outage.
 
 **3. Expect a restart.** Scaling moves the site to new workers: the container
-re-runs `python -m qfa.cli.migrate` and reloads the embedding model, so there is
+re-runs `python -m qfa.cli.migrate` and reloads the spaCy models, so there is
 a cold-start gap. With `health_check_eviction_time_in_min = 10` and a
 severity-1 health-check alert, a prolonged failure pages Teams — apply in a
 quiet window and watch `/v1/health`.

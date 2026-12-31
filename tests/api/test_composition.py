@@ -59,13 +59,6 @@ class _StubLLM(LLMPort):
         raise AssertionError("LLM should not be called during construction")
 
 
-class _StubEmbedder:
-    """Minimal EmbeddingPort stand-in for identity-check tests."""
-
-    def embed(self, texts):  # pragma: no cover - never invoked here
-        raise AssertionError("Embedder should not be called during construction")
-
-
 class _StubEvaluator:
     """Minimal EvaluationPort stand-in for identity-check tests."""
 
@@ -86,18 +79,9 @@ def auth_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
     ``AuthSettings.api_keys`` is required and has no default; we set
     a single fake tenant key so ``AppSettings()`` instantiates cleanly
-    without touching the LLM, DB, or embedding settings. We also clear any
-    ``EMBEDDING_*`` leaking from a developer's local ``.env`` (loaded via
-    direnv) so the default-components test deterministically sees the
-    no-embedder state rather than building a real embedder.
+    without touching the LLM or DB settings.
     """
-    for embedding_var in (
-        "EMBEDDING_MODEL_PATH",
-        "EMBEDDING_TOKENIZER_PATH",
-        "EMBEDDING_REVISION_HASH",
-    ):
-        monkeypatch.delenv(embedding_var, raising=False)
-    # Likewise clear any ambient judge configuration, so the default tests
+    # Clear any ambient judge configuration, so the default tests
     # below see the no-judge-client state rather than a locally-enabled one.
     for judge_var in JUDGE_ENV_VARS:
         monkeypatch.delenv(judge_var, raising=False)
@@ -359,12 +343,7 @@ class TestBuildAnalyzeService:
     def test_returns_analyze_service_with_default_components(
         self, auth_env: None
     ) -> None:
-        """Without overrides the factory builds a real LLM + Presidio + no embedder.
-
-        Embedder is ``None`` when ``EMBEDDING_MODEL_PATH`` is unset — the
-        normal local/CI state — and the service carries that through until
-        ``analyze_hierarchical`` is called, which then raises.
-        """
+        """Without overrides the factory builds a real LLM and Presidio."""
         settings = AppSettings()
 
         analyze = build_analyze_service(settings)
@@ -372,21 +351,6 @@ class TestBuildAnalyzeService:
         assert isinstance(analyze, AnalyzeService)
         assert isinstance(analyze._llm, LiteLLMClient)
         assert isinstance(analyze._anonymizer, PresidioAnonymizer)
-        assert analyze._embedder is None
-        assert analyze._analyze_settings is settings.analyze
-
-    def test_uses_injected_embedder(self, auth_env: None) -> None:
-        """An ``embedder=`` override is plumbed straight into the analyze service.
-
-        Mirrors the lifespan, which builds the embedder explicitly to log
-        its construction at startup and then passes it in.
-        """
-        settings = AppSettings()
-        stub_embedder = _StubEmbedder()
-
-        analyze = build_analyze_service(settings, embedder=stub_embedder)
-
-        assert analyze._embedder is stub_embedder
 
     def test_uses_injected_llm_and_judge_llm(self, auth_env: None) -> None:
         """``llm=`` / ``judge_llm=`` overrides reach the analyze service too."""
@@ -399,18 +363,6 @@ class TestBuildAnalyzeService:
 
         assert analyze._llm is stub_llm
         assert analyze._judge_llm is stub_judge
-
-    def test_propagates_token_budget(self, auth_env: None) -> None:
-        """``max_total_tokens`` flows from settings.llm into the analyze service.
-
-        It sizes the map chunks and reduce groups, so a regression here would
-        silently cap the wrong chunk size — guard it.
-        """
-        settings = AppSettings()
-
-        analyze = build_analyze_service(settings, llm=_StubLLM())
-
-        assert analyze._max_total_tokens == settings.llm.max_total_tokens
 
 
 class TestBuildServices:
@@ -478,7 +430,7 @@ class TestBuildServices:
         These two knobs (``timeout_seconds``, ``max_total_tokens``) are
         carried on ``LLMSettings`` but consumed by the executor every
         service delegates to, so the factory has to bridge them explicitly.
-        A regression here would silently cap the wrong chunk size — guard it.
+        A regression here would silently apply the wrong token cap, so guard it.
         """
         settings = AppSettings()
 
@@ -643,7 +595,7 @@ class TestRegisterCustomModelPrices:
 def no_ambient_langfuse_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """Clear ``LANGFUSE_*`` so a developer's local ``.env`` can't leak in.
 
-    Same rationale as the ``EMBEDDING_*``/``JUDGE_LLM_*`` clearing in
+    Same rationale as the ``JUDGE_LLM_*`` clearing in
     ``auth_env`` above: these tests construct a bare or partially-bare
     ``LangfuseSettings()`` and need the unset-fields case to be
     deterministic regardless of ambient environment.

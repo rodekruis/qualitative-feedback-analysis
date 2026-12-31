@@ -12,7 +12,7 @@ The service runs as a single container on Azure App Service, one App Service pla
 | staging | `B2` | 2 | 3.5 GiB |
 | prd | `P0v3` | 1 | 4 GiB |
 
-These values live in `var.app_service_plan_sku_by_env` (`infra/variables.tf`) and are resolved per Terraform workspace by `local.app_service_plan_sku`; a workspace absent from the map falls back to `B2`. Why prd differs, and when to escalate it to `P1v3`, is recorded in [ADR-019](../adr/019-per-environment-app-service-plan-sizing.md). Note that the container runs a **single** gunicorn worker, so exactly one ONNX embedding session is resident per instance — raising the worker count would multiply that memory floor, so it is not a way to spend prd's extra RAM. Resizing a plan restarts the app; the procedure is in [Operational how-tos § Resize the App Service plan](how-to.md#resize-the-app-service-plan-for-an-environment).
+These values live in `var.app_service_plan_sku_by_env` (`infra/variables.tf`) and are resolved per Terraform workspace by `local.app_service_plan_sku`; a workspace absent from the map falls back to `B2`. Why prd differs, and when to escalate it to `P1v3`, is recorded in [ADR-019](../adr/019-per-environment-app-service-plan-sizing.md). The container runs a **single** gunicorn worker. Each extra worker loads its own copy of the spaCy models, so do not raise the worker count to use the extra RAM of prd. Resizing a plan restarts the app; the procedure is in [Operational how-tos § Resize the App Service plan](how-to.md#resize-the-app-service-plan-for-an-environment).
 
 ```mermaid
 flowchart LR

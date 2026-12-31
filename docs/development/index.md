@@ -29,7 +29,7 @@ direnv allow                 # one-time approval for this directory
 
 `.env.example` is the starter template — copy it, edit it, **never commit `.env`** (it's gitignored). Required variables and defaults are listed in [Settings reference](../operations/settings-reference.md).
 
-The template is bootable verbatim: it ships a placeholder `LLM_API_KEY`, valid `AUTH_API_KEYS` entries, and a `DB_URL` matching `docker-compose.yml`. Two things stay commented out on purpose, and both fail loudly rather than silently if you need them — the `EMBEDDING_*` paths (an absent model file kills startup in onnxruntime, so `mode=hierarchical` returns 502 `analysis_unavailable` until you run `scripts/fetch_embedding_model.py` and paste the printed lines back in) and `JUDGE_LLM_MODEL` (judge calls stay on the primary connection while unset).
+The template is bootable verbatim: it ships a placeholder `LLM_API_KEY`, valid `AUTH_API_KEYS` entries, and a `DB_URL` matching `docker-compose.yml`. `JUDGE_LLM_MODEL` stays commented out on purpose: judge calls stay on the primary connection while it is unset.
 
 If you'd rather not use direnv, export the same variables manually or load `.env` from your shell profile. The application itself reads settings via pydantic-settings, so any mechanism that puts the variables into the process environment works.
 

@@ -25,8 +25,6 @@ Tests construct the *real* executor over the existing ``FakeLLMPort`` /
 
 import asyncio
 import json
-import time
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from qfa.domain.errors import AnalysisTimeoutError, FeedbackTooLargeError
@@ -57,22 +55,6 @@ def _json_escape_mapping(mapping: dict[str, str]) -> dict[str, str]:
     return {
         placeholder: json.dumps(value)[1:-1] for placeholder, value in mapping.items()
     }
-
-
-@dataclass
-class SlotTiming:
-    """Split timing for one semaphore-bounded hierarchical LLM call.
-
-    ``queued_seconds`` is the time spent waiting to acquire the concurrency
-    semaphore; ``call_seconds`` is the LLM completion itself, measured only
-    *after* the slot was acquired. Keeping them apart makes the per-chunk
-    debug lines honest: a single combined duration folds queue-wait into
-    "call time", so a 5s call that waited 100s in the queue looked like a
-    110s call (and like a near-timeout when it was nothing of the sort).
-    """
-
-    queued_seconds: float = 0.0
-    call_seconds: float = 0.0
 
 
 class LLMCallExecutor:
@@ -162,59 +144,31 @@ class LLMCallExecutor:
         tenant_id: str,
         response_model: type[T_Response],
         deadline: datetime,
-        timing: SlotTiming | None = None,
         prompt: PromptRef | None = None,
     ) -> LLMResponse[T_Response]:
         """Run one LLM completion, bounded by ``semaphore`` and the deadline.
 
-        This is :meth:`complete` run under ``semaphore``, with the queue-wait
-        measured around the acquire.
+        The timeout is derived only after a slot is acquired, so a completion
+        that queued behind others still honours the remaining budget (and
+        raises ``AnalysisTimeoutError`` if the deadline passed while it waited).
 
-        ``semaphore`` caps how many completions run at once across the whole
-        hierarchical pipeline (map, leaf judge, reduce), so concurrency stays
-        within ``max_concurrent_chunks`` across every phase. The
-        deadline/timeout is computed *after* acquiring a slot, so a
-        completion that queued behind others still honours the remaining budget
-        (and raises ``AnalysisTimeoutError`` if the deadline passed while it
-        waited).
-
-        ``llm`` overrides the connection for this one call. It exists because
-        this helper serves both map/reduce and the leaf judges, which may run
-        on different connections (see ``judge_llm``); ``None`` uses the
-        executor's own client. Every current call site passes it explicitly so
-        the connection each call uses is visible where the call is written.
-        Note the semaphore is shared regardless: the bound is on total
-        in-flight calls, not per connection.
-
-        When ``timing`` is supplied it is populated with the queue-wait and the
-        post-acquire call duration as two separate fields, so callers can log
-        them apart rather than reporting one combined number that hides how long
-        the call sat waiting for a slot.
+        ``llm`` overrides the connection for this one call: judge calls may run
+        on their own connection. ``None`` uses the executor's own client.
+        ``semaphore`` bounds total in-flight calls, not calls per connection.
 
         ``prompt`` is forwarded to :meth:`complete` unchanged (#398); see
         its docstring for its contract.
         """
-        queue_start = time.perf_counter()
         async with semaphore:
-            acquired_at = time.perf_counter()
-            if timing is not None:
-                timing.queued_seconds = acquired_at - queue_start
-            try:
-                # Delegating here means the timeout is derived only now:
-                # queue-wait already elapsed, so the per-call window reflects
-                # the budget that actually remains.
-                return await self.complete(
-                    llm=llm,
-                    system_message=system_message,
-                    user_message=user_message,
-                    tenant_id=tenant_id,
-                    response_model=response_model,
-                    deadline=deadline,
-                    prompt=prompt,
-                )
-            finally:
-                if timing is not None:
-                    timing.call_seconds = time.perf_counter() - acquired_at
+            return await self.complete(
+                llm=llm,
+                system_message=system_message,
+                user_message=user_message,
+                tenant_id=tenant_id,
+                response_model=response_model,
+                deadline=deadline,
+                prompt=prompt,
+            )
 
     def check_deadline_and_get_timeout(self, deadline: datetime) -> float:
         """Raise if the deadline has passed or too little time remains.
@@ -288,9 +242,8 @@ class LLMCallExecutor:
         remaining budget (and raises ``AnalysisTimeoutError`` rather than
         issuing a call that cannot finish in time).
 
-        Use this for the single-call use cases. The hierarchical pipeline
-        uses :meth:`bounded_complete`, which adds the concurrency semaphore
-        and the queue-wait timing on top of this method.
+        Use this for a single call. For concurrent calls, use
+        :meth:`bounded_complete`, which adds the concurrency semaphore.
 
         ``llm`` overrides the connection for this one call — see
         :meth:`bounded_complete` for why that override exists; ``None`` uses

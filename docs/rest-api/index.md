@@ -38,7 +38,6 @@ All endpoints except `GET /v1/health` require `Authorization: Bearer <key>`.
 | `feedback_records` | list | — | Non-empty list of feedback and/or community meeting records. Feedback items use `{id, content, metadata?, url_id?}`; meeting items use `{record_type: "community_meeting", id, meetingNotes, metadata?, url_id?}`. Feedback-only legacy requests may omit `record_type`; every item must be explicit when a batch contains meetings. Blank `content` or `meetingNotes` is dropped before analysis. Non-empty IDs must be unique across the batch; repeated empty IDs are accepted. |
 | `prompt` | string | — | Analyst question (1–4000 chars). |
 | `output_language` | string or null | `null` | Free-text target language for the analysis output (e.g. `"Dutch"`, `"Brazilian Portuguese"`) — any language the model can produce. Prefer an ISO 639-1 code (`"nl"`) or English language name (`"Dutch"`) for the most predictable results. The value is sanitized and never rejected. Omit (or `null`) to let the model answer in the language of the input records. |
-| `mode` | `"single_pass"` \| `"hierarchical"` | `"single_pass"` | `single_pass` runs one LLM call under the token cap (input over the cap → 413). `hierarchical` runs embed → cluster → map → reduce over large corpora and additionally returns `confidence`. |
 | `period` | `"day"` \| `"week"` \| `"month"` \| null | `null` → server default (`week`) | Granularity for the deterministic `coding_trends` table. `day` for short-window deep-dives, `week` for the typical 1-3 month operational corpus, `month` for multi-year corpora. Omit to use the server-side default (`ANALYZE_DEFAULT_CODING_TREND_PERIOD`). |
 | `espo_feedback_base_url` | string or null | `null` | Base URL for feedback record details. See [Hyperlinking records](#hyperlinking-records) below. |
 | `espo_meeting_base_url` | string or null | `null` | Base URL for community meeting record details. Used only for meeting links. |
@@ -50,31 +49,24 @@ All endpoints except `GET /v1/health` require `Authorization: Bearer <key>`.
 | `analysis` | string | Markdown: one `###` section per point, each ending with the ids of its records. See [Record lists in analyses](#record-lists-in-analyses). |
 | `title` | string | `"Analysis"` — currently a constant (English only). |
 | `pretty_output` | string | Analysis text verbatim — exists for EspoCRM's `modelResponse` mapping so the flowchart needs no change when this backend is deployed. |
-| `uncertainty_explanation` | string or null | `mode=hierarchical` only: an explanation built from the per-chunk judge scores. `null` for `single_pass`. |
 | `feedback_record_count` | int | Number of records actually analyzed across both record types (blank records are dropped). The legacy field name is retained for compatibility. |
 | `request_id` | string | Canonical UUID matching the `X-Request-ID` response header. |
-| `confidence` | float or null | Coverage-weighted mean of per-chunk quality scores (the composite of faithfulness, coverage and clarity). Populated only for `mode=hierarchical`; `null` for `single_pass`. |
-| `coding_trends` | object or null | Deterministic code-by-period frequency table from feedback records only, populated for both modes when eligible records have the configured date and code metadata. Meeting-only requests return `null`. Bucket-label shape depends on `period`: `YYYY-MM-DD` for day, `YYYY-Www` (ISO week), `YYYY-MM` for month. |
+| `coding_trends` | object or null | Deterministic code-by-period frequency table from feedback records only, populated when eligible records have the configured date and code metadata. Meeting-only requests return `null`. Bucket-label shape depends on `period`: `YYYY-MM-DD` for day, `YYYY-Www` (ISO week), `YYYY-MM` for month. |
 
-For `single_pass`, the judge call runs after the response is sent. Its
+An input over `LLM_MAX_TOTAL_TOKENS` gets a 413. The judge call runs after the response is sent. Its
 scores go to Langfuse only, on the trace of the request's `request_id`
 (see [observability](../operations/observability.md)). A judge failure
-never changes the response. For `mode: "hierarchical"`, the leaf judges
-still run inside the request and fill `confidence` (a coverage-weighted
-mean of per-chunk quality scores) and `uncertainty_explanation`.
-`coding_trends` is populated for both modes from feedback records only, so
-existing single-pass integrations that ignored the field are unaffected;
-clients that want trends can now read them from the single-pass response too.
+never changes the response.
+
+Version 4.0.0 removed the `mode` field and two response fields. See the
+[migration guide for 4.0.0](../migration/4.0.0-breaking-changes.md).
 
 The endpoint accepts community meeting notes as well as feedback. A meeting
 item must include `record_type: "community_meeting"` and uses `meetingNotes`;
 HTML is reduced to plain text at the API boundary. Feedback items may include
 `record_type: "feedback"`, although the discriminator remains optional for
 backwards-compatible feedback-only requests. Mixed batches must explicitly
-type every item and are analyzed together in one request. Both
-`single_pass` and `hierarchical` modes use the record text; hierarchical
-clustering orders meeting notes by `dateOfMeeting`, falling back to `created`.
-Other meeting metadata is not used for clustering.
+type every item and are analyzed together in one request.
 
 For mixed batches, an analysis point carries an English `Source check:` warning
 when its source label conflicts with the types of its cited record IDs, or when
@@ -137,8 +129,8 @@ Input over the token cap returns 413 `payload_too_large`.
 | `pretty_output` | string | Summary text verbatim — exists for EspoCRM's `modelResponse` mapping. |
 | `request_id` | string | Canonical UUID matching the `X-Request-ID` response header. |
 
-The judge call runs after the response is sent, as for `analyze-bulk` in
-`single_pass` mode. Its scores go to Langfuse only, and a malformed judge
+The judge call runs after the response is sent, as for `analyze-bulk`.
+Its scores go to Langfuse only, and a malformed judge
 reply no longer fails the request.
 
 ## POST /v1/summarize — field reference
@@ -236,8 +228,7 @@ curl -X POST http://localhost:8000/v1/analyze-bulk \
     "feedback_records": [
       {"id": "r-1", "content": "The coordination was good but shelter access was difficult."}
     ],
-    "prompt": "Identify the top themes.",
-    "mode": "single_pass"
+    "prompt": "Identify the top themes."
   }'
 ```
 
@@ -248,7 +239,6 @@ Example 200 response:
   "analysis": "The feedback highlights ...",
   "title": "Analysis",
   "pretty_output": "The feedback highlights ...",
-  "uncertainty_explanation": null,
   "feedback_record_count": 1,
   "request_id": "550e8400-e29b-41d4-a716-446655440000"
 }

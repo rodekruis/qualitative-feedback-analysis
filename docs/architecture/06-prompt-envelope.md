@@ -46,12 +46,8 @@ enforceable — see [Selective de-anonymisation](#selective-de-anonymisation-per
 below for the parallel trusted/untrusted split.
 
 The same directive (via the same builder, with a different `subject`) is
-applied everywhere free text reaches the analyst: the single-pass analyse
-system message, the judge system message (pins the language of
-`uncertainty_explanation`), and — for `mode=hierarchical` — both the map
-(per-chunk) and reduce (synthesis) system messages, so a partial is already in
-the target language rather than leaving translation of a whole mixed-language
-corpus to one final reduce call.
+applied to the analyse system message and to the judge system message, where
+it pins the language of the judge's `UNCERTAINTY_EXPLANATION` line.
 
 ### Auto-detected language for `/v1/summarize`
 
@@ -90,10 +86,7 @@ output format and before the language directive. The model must then:
   meeting-only, each ranked within its own source
 - in a closing conclusion, say where the sources agree and differ
 
-It applies to `/v1/analyze-bulk` (single-pass, and every hierarchical map and
-reduce call) and to `/v1/summarize-bulk`. In hierarchical mode the decision is
-made for the whole request, not per chunk: the reduce step sees only partials,
-so each partial must already name its source. Single-source requests get no
+It applies to `/v1/analyze-bulk` and `/v1/summarize-bulk`. Single-source requests get no
 extra text. Like the language directive, it is not part of the versioned
 Langfuse prompt (ADR-024). The analyze and summary judges are instructed to
 treat unsupported source labels and comparisons as faithfulness errors; these

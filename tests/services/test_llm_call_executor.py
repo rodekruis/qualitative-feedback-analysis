@@ -34,7 +34,7 @@ from qfa.domain.models import (
     LLMResponse,
 )
 from qfa.domain.ports import AnonymizationPort, LLMPort
-from qfa.services.llm_call_executor import LLMCallExecutor, SlotTiming
+from qfa.services.llm_call_executor import LLMCallExecutor
 from qfa.settings import LLM_RETRY_BUDGET_MULTIPLIER, OrchestratorSettings
 
 # Reuse the doubles the summarize suite already ships rather than growing a
@@ -119,7 +119,7 @@ def _past_deadline():
     return datetime.now(tz=UTC) - timedelta(seconds=10)
 
 
-async def _complete(executor, *, llm=None, deadline=None, timing=None, semaphore=None):
+async def _complete(executor, *, llm=None, deadline=None, semaphore=None):
     """Run one ``bounded_complete`` with the boilerplate defaulted away."""
     return await executor.bounded_complete(
         semaphore or asyncio.Semaphore(1),
@@ -129,7 +129,6 @@ async def _complete(executor, *, llm=None, deadline=None, timing=None, semaphore
         tenant_id=TENANT_ID,
         response_model=str,
         deadline=deadline or _future_deadline(),
-        timing=timing,
     )
 
 
@@ -491,33 +490,3 @@ class TestBoundedComplete:
 
         assert peak == 1
         assert len(fake_llm.calls) == 4
-
-    @pytest.mark.asyncio
-    async def test_timing_separates_queue_wait_from_call_time(self):
-        """Queue-wait is reported apart from the call, so logs stay honest."""
-        fake_llm = FakeLLMPort(responses=[_make_response()])
-        executor = _make_executor(llm=fake_llm)
-        semaphore = asyncio.Semaphore(1)
-        timing = SlotTiming()
-        await semaphore.acquire()
-
-        queued = asyncio.create_task(
-            _complete(executor, llm=fake_llm, timing=timing, semaphore=semaphore)
-        )
-        await asyncio.sleep(0.02)
-        semaphore.release()
-        await queued
-
-        assert timing.queued_seconds >= 0.02
-        assert timing.call_seconds < timing.queued_seconds
-
-    @pytest.mark.asyncio
-    async def test_timing_is_populated_even_when_the_call_fails(self):
-        fake_llm = FakeLLMPort(errors=[LLMError("boom")])
-        executor = _make_executor(llm=fake_llm)
-        timing = SlotTiming()
-
-        with pytest.raises(LLMError):
-            await _complete(executor, llm=fake_llm, timing=timing)
-
-        assert timing.call_seconds > 0.0

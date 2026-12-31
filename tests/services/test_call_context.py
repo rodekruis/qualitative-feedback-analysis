@@ -150,7 +150,7 @@ async def test_judge_call_propagates_through_create_task():
     """A child task spawned inside ``judge_call`` sees the same role.
 
     Same snapshot-on-spawn guarantee ``call_scope`` relies on — needed here
-    too, since the hierarchical leaf judges run as concurrently-spawned
+    too, since the per-level coding judges run as concurrently-spawned
     tasks.
     """
     captured: list[str] = []

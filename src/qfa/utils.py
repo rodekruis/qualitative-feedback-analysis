@@ -35,8 +35,8 @@ def timed() -> Generator[Stopwatch, None, None]:
     Time a phase, then log a content-free summary yourself::
 
         with timed() as sw:
-            vectors = embedder.embed(texts)
-        logger.info("embedded %d record(s) in %.2fs", len(texts), sw.elapsed_seconds)
+            redacted = anonymizer.anonymize_batch(texts)
+        logger.info("anonymised %d record(s) in %.2fs", len(texts), sw.elapsed_seconds)
     """
     stopwatch = Stopwatch()
     start = time.perf_counter()

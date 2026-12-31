@@ -25,10 +25,8 @@ def test_guardrails_forbid_trailing_questions():
     """The guardrails forbid ending with a question or invitation for follow-up.
 
     Why: the model's default "helpful assistant" behaviour tends to close
-    with something like "Would you like me to dig deeper into X?" — this is
-    shared by analyze-bulk single-pass, the hierarchical map step, and the
-    hierarchical reduce step (all three compose ``ANALYZE_GUARDRAILS_PROMPT``
-    verbatim), so a fix here covers all three at once.
+    with something like "Would you like me to dig deeper into X?" — an
+    API response has nobody to answer it.
     """
     assert "Do not end with a question" in ANALYZE_GUARDRAILS_PROMPT
 
@@ -109,9 +107,8 @@ class TestBuildOutputLanguageInstruction:
     def test_default_subject_is_analysis(self):
         """The default subject noun is "analysis", preserving the analyse wording.
 
-        Why: #161 consolidated the directive builder; the analyse single-pass
-        and hierarchical-reduce callers rely on the default subject staying
-        "analysis" so their prompts are unchanged.
+        Why: #161 consolidated the directive builder; the analyse caller relies
+        on the default subject staying "analysis".
         """
         out = build_output_language_instruction("Dutch")
         assert out.startswith("\n\nWrite the analysis in Dutch,")

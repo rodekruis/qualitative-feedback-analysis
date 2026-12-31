@@ -22,8 +22,6 @@ to them, the options considered, and the reasoning behind the chosen approach.
 | [011](011-drop-orchestrator-port.md) | Drop swappable-orchestrator requirement and remove OrchestratorPort | Accepted (supersedes [008](obsolete/008-keep-orchestrator-port.md); decision 3 superseded by [017](017-orchestrator-composition-only.md)) |
 | [012](012-postgres-mi-as-admin.md) | App Service managed identity as PostgreSQL Entra admin | Accepted |
 | [013](013-keys-in-db-and-environment-vars.md) | Store API keys in both the database and environment variables | Accepted |
-| [014](014-embedding-port-and-self-hosted-model.md) | EmbeddingPort and self-hosted BGE-M3 ONNX embedding model | Accepted |
-| [015](015-hdbscan-clustering.md) | Cluster feedback records with HDBSCAN | Accepted |
 | [016](016-guard-auto-deploy-on-publish.md) | Guard auto-deploy on release publish to the latest version only | Accepted |
 | [017](017-orchestrator-composition-only.md) | Decompose the Orchestrator by composition only | Accepted (supersedes decision 3 of [011](011-drop-orchestrator-port.md)) |
 | [018](018-no-third-party-text-in-error-envelope.md) | No third-party text in the error envelope | Accepted |
@@ -43,6 +41,8 @@ to them, the options considered, and the reasoning behind the chosen approach.
 | ADR | Title | Status |
 |-----|-------|--------|
 | [008](obsolete/008-keep-orchestrator-port.md) | Keep OrchestratorPort despite single implementation | Superseded by [011](011-drop-orchestrator-port.md) |
+| [014](obsolete/014-embedding-port-and-self-hosted-model.md) | EmbeddingPort and self-hosted BGE-M3 ONNX embedding model | Obsolete: #563 removed the hierarchical analysis mode |
+| [015](obsolete/015-hdbscan-clustering.md) | Cluster feedback records with HDBSCAN | Obsolete: #563 removed the hierarchical analysis mode |
 
 ```{toctree}
 :hidden:
@@ -59,8 +59,6 @@ to them, the options considered, and the reasoning behind the chosen approach.
 011-drop-orchestrator-port
 012-postgres-mi-as-admin
 013-keys-in-db-and-environment-vars
-014-embedding-port-and-self-hosted-model
-015-hdbscan-clustering
 016-guard-auto-deploy-on-publish
 017-orchestrator-composition-only
 018-no-third-party-text-in-error-envelope
@@ -75,4 +73,6 @@ to them, the options considered, and the reasoning behind the chosen approach.
 027-judge-after-response-for-bulk-insights
 028-kobo-assign-codes-write-back
 obsolete/008-keep-orchestrator-port
+obsolete/014-embedding-port-and-self-hosted-model
+obsolete/015-hdbscan-clustering
 ```

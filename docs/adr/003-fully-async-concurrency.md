@@ -93,7 +93,7 @@ for tens of seconds — long enough to starve the `asgi` worker's heartbeat
 coroutine (`gunicorn/workers/gasgi.py`, ticked from `await asyncio.sleep(1.0)`
 in a loop) and get the process SIGKILLed by gunicorn's `--timeout` watchdog
 (issue #325). `analyze_hierarchical`'s embedding step (`EmbeddingPort.embed`,
-synchronous by design per [ADR-014](014-embedding-port-and-self-hosted-model.md))
+synchronous by design per [ADR-014](obsolete/014-embedding-port-and-self-hosted-model.md))
 carried the same risk.
 
 This amends the "no thread pool is used for request handling" consequence:

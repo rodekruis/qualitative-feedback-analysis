@@ -751,8 +751,8 @@ class LiteLLMClient(LLMPort):
 
         # Per-call latency + usage. All fields here are explicitly safe to log
         # (see docs/operations/observability.md) — no message text, prompt, or
-        # response content. DEBUG because hierarchical analysis fans out one of
-        # these per chunk plus judges and reduces; INFO would be very chatty.
+        # response content. DEBUG because one assign-codes request
+        # makes one of these per coding level; INFO would be very chatty.
         logger.debug(
             "LLM call: model=%s latency=%.2fs prompt_tokens=%d "
             "completion_tokens=%d cost=%s",

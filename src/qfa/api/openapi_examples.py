@@ -182,7 +182,6 @@ ANALYZE_BULK_EXAMPLES: dict[str, Example] = {
                 "What are the main problems people report, and which ones come"
                 " up in both feedback and community meetings?"
             ),
-            "mode": "single_pass",
             "period": "week",
             "output_language": "en",
             "espo_feedback_base_url": _FEEDBACK_BASE_URL,

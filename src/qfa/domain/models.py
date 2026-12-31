@@ -5,7 +5,7 @@ All models are immutable (frozen) Pydantic models per ADR-001.
 
 import hashlib
 import secrets
-from typing import Any, Generic, Literal, NamedTuple, TypeVar, Union
+from typing import Any, Generic, NamedTuple, TypeVar, Union
 
 from pydantic import (
     BaseModel,
@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from qfa.domain.clustering_models import CodingTrendTable, TrendPeriod
+from qfa.domain.coding_trend_models import CodingTrendTable, TrendPeriod
 from qfa.domain.sensitivity_types import SensitivityType
 
 
@@ -161,13 +161,6 @@ def record_text(record: AnalysisRecord) -> str:
     return record.meetingNotes
 
 
-def record_date(record: AnalysisRecord) -> str:
-    """Return the date used to place a record in chronological order."""
-    if isinstance(record, CommunityMeetingRecordModel):
-        return record.metadata.dateOfMeeting or record.metadata.created
-    return record.metadata.created
-
-
 def with_record_text(record: AnalysisRecord, text: str) -> AnalysisRecord:
     """Return a copy of ``record`` with its analyzable text replaced."""
     if isinstance(record, FeedbackRecordModel):
@@ -229,14 +222,6 @@ class AnalysisRequestModel(BaseModel):
         description="Optional target language for the analysis output.",
     )
     tenant_id: str = Field(description="Tenant identifier injected by the auth layer.")
-    mode: Literal["single_pass", "hierarchical"] = Field(
-        default="single_pass",
-        description=(
-            "Analysis mode. ``single_pass`` (default) runs one LLM call under"
-            " the token cap. ``hierarchical`` runs embed → cluster → map →"
-            " reduce over corpora larger than the single-call cap (#124)."
-        ),
-    )
     period: TrendPeriod | None = Field(
         default=None,
         description=(
@@ -336,28 +321,10 @@ class AnalysisResultModel(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     result: str = Field(description="Analysis output text.")
-    uncertainty_explanation: str | None = Field(
-        default=None,
-        description=(
-            "Explanation built from the leaf-judge scores for the hierarchical"
-            " path; ``None`` for single_pass, whose judge runs after the"
-            " response (#520)."
-        ),
-    )
-    confidence: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Coverage-weighted mean of per-chunk judge faithfulness for the"
-            " hierarchical path; ``None`` for single_pass."
-        ),
-    )
     coding_trends: CodingTrendTable | None = Field(
         default=None,
         description=(
-            "Deterministic code-by-period table; ``None`` for single_pass or when"
-            " metadata is absent."
+            "Deterministic code-by-period table; ``None`` when metadata is absent."
         ),
     )
 

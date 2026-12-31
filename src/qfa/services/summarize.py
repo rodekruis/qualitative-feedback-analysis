@@ -13,13 +13,13 @@ LLM-call scaffolding arrives as an injected
 :class:`~qfa.services.llm_call_executor.LLMCallExecutor` collaborator, and
 inheritance in this codebase means port↔adapter conformance and nothing
 else. The constructor names exactly the dependencies these two use cases
-need — no embedder, no analyze settings, no token ceiling of its own
+need — no token ceiling of its own
 (``summarize_bulk`` uses the executor's pre-flight budget guard).
 
 Two module-level helpers these methods use are deliberately **not** defined
-here: ``hyperlink_form_references`` (the analyse paths build on it in
+here: ``hyperlink_form_references`` (the analyse path builds on it in
 ``format_record_citations``) and ``JUDGE_USER_MESSAGE`` (also used by the analyse
-and hierarchical leaf judges). They live in :mod:`qfa.services.record_links`
+judge). They live in :mod:`qfa.services.record_links`
 and :mod:`qfa.services.prompts` respectively, shared with their other users.
 """
 

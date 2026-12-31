@@ -160,7 +160,6 @@ def build_cases(
                 "input": {
                     "prompt_id": prompt_id,
                     "prompt": prompt.input,
-                    "mode": "single_pass",
                     "output_language": OUTPUT_LANGUAGE[language],
                     "record_ids": record_ids,
                 },
