@@ -533,8 +533,11 @@ def test_qfa_requests_send_espo_trace_references(filename, record_header):
     formulas = "\n".join(action.get("formula") or "" for action in actions)
     requests = [action for action in actions if "headers" in action]
 
-    assert "$$espoProcessId = bpm\\processEntity\\attribute('id');" in formulas
-    assert "$$espoRecordId = id;" in formulas
+    # A formula's $$x is stored as process variable "$x", which {$$x} in a
+    # header does not read; a local $x is variable "x", which it does.
+    assert "$espoProcessId = bpm\\processEntity\\attribute('id');" in formulas
+    assert "$espoRecordId = id;" in formulas
+    assert "$$espo" not in formulas
     assert "record\\exists('AppSecret', 'name=', 'QFA_ESPO_INSTANCE')" in formulas
     assert requests
     for request in requests:
