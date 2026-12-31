@@ -217,7 +217,7 @@ The LLM endpoints accept these optional headers. QFA adds each valid value to th
 
 | Header | Trace metadata key | Valid value |
 |---|---|---|
-| `X-Espo-Instance` | `espo_instance` | Hostname of the EspoCRM instance, with at least one dot. QFA stores it in lowercase. |
+| `X-Espo-Instance` | `espo_instance` | Hostname or URL of the EspoCRM instance. QFA keeps only the hostname, in lowercase, and it must have at least one dot. |
 | `X-Espo-Process-Id` | `espo_process_id` | ID of the `BpmnProcess` run, not of the flowchart |
 | `X-Espo-Feedback-Id` | `espo_feedback_id` | ID of the `CFeedbackData` record |
 | `X-Espo-Insight-Id` | `espo_insight_id` | ID of the `CInsight` record |

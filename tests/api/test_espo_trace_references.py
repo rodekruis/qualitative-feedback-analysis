@@ -30,15 +30,23 @@ def test_free_text_ids_are_dropped(value, caplog):
     assert "espo_feedback_id" in caplog.text
 
 
-def test_instance_is_a_lowercased_hostname():
-    assert espo_trace_references({"espo_instance": " CRM.Example.org "}) == {
+@pytest.mark.parametrize(
+    "value",
+    [
+        " CRM.Example.org ",
+        "https://crm.example.org/",
+        "https://user:secret@CRM.example.org:8443/#CFeedbackData/view/x",
+    ],
+)
+def test_instance_keeps_only_the_lowercased_hostname(value):
+    assert espo_trace_references({"espo_instance": value}) == {
         "espo_instance": "crm.example.org"
     }
 
 
 @pytest.mark.parametrize(
     "value",
-    ["john", "https://crm.example.org", "crm.example.org/#BpmnProcess", "a b.org"],
+    ["john", "https://john", "crm.example.org/#BpmnProcess", "a b.org", "https://"],
 )
 def test_instance_that_is_not_a_hostname_is_dropped(value):
     assert espo_trace_references({"espo_instance": value}) == {}

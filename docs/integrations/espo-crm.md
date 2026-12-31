@@ -317,6 +317,6 @@ Set the required thresholds before activating the flow. Choose values based on h
 | `QFA_API_KEY` | Bearer token for the QFA instance |
 | `QFA_ESPO_FEEDBACK_BASE_URL` | Feedback detail view, e.g. `https://cea.feedbackmanagement.dev2.510.global/#CFeedbackData/view`. The insight flow sends it as `espo_feedback_base_url` so analyses link to the feedback records they cite. |
 | `QFA_ESPO_MEETING_BASE_URL` | Meeting detail view ending in `/#CCommunityMeetingData/view`. Both Insight and Community Meeting read this secret directly. Provision it even when testing feedback-only insights. |
-| `QFA_ESPO_INSTANCE` | Optional. Hostname of this EspoCRM instance, e.g. `cea.feedbackmanagement.dev2.510.global`. The flowcharts send it as `X-Espo-Instance`, so a Langfuse trace shows which instance to open. If it is not set, traces do not show the instance. |
+| `QFA_ESPO_INSTANCE` | Optional. Hostname or URL of this EspoCRM instance, e.g. `https://cea.feedbackmanagement.dev2.510.global/`. QFA keeps only the hostname. The flowcharts send it as `X-Espo-Instance`, so a Langfuse trace shows which instance to open. If it is not set, traces do not show the instance. |
 | `LANGFUSE_HOST` | For ratings only: the Langfuse base URL, without `/api/public/scores`. |
 | `LANGFUSE_BASIC_AUTH` | For ratings only: the Basic authorization value for the intended Langfuse project. Keep the `Authorization: Basic {#secrets.LANGFUSE_BASIC_AUTH}` reference in the CSV. |

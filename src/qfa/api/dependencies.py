@@ -4,6 +4,7 @@ import logging
 import re
 from collections.abc import AsyncIterator
 from typing import Annotated, Callable
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import Depends, Header, Request, Security
@@ -203,8 +204,9 @@ _HOSTNAME = re.compile(
 def espo_trace_references(values: dict[str, str | None]) -> dict[str, str]:
     """Keep the EspoCRM references that are safe to send to Langfuse (#573).
 
-    ``espo_instance`` must be a hostname, every other key an EspoCRM ID, so
-    free text (names, contact details) never reaches Langfuse. A missing
+    ``espo_instance`` must be a hostname, or a URL of which only the
+    hostname is kept; every other key must be an EspoCRM ID. So free text
+    (names, contact details) never reaches Langfuse. A missing
     value is skipped; a malformed one is dropped with a warning that names
     the key, never the value.
     """
@@ -214,6 +216,8 @@ def espo_trace_references(values: dict[str, str | None]) -> dict[str, str]:
             continue
         value = value.strip()
         if key == "espo_instance":
+            if "://" in value:
+                value = urlsplit(value).hostname or ""
             value, pattern = value.lower(), _HOSTNAME
         else:
             pattern = _ESPO_ID
