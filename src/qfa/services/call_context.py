@@ -35,7 +35,7 @@ that span's ``context=`` — scoping the override to Langfuse's own
 isolated tracer (see :func:`qfa.api.composition.build_langfuse_tracer`).
 """
 
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from uuid import UUID
@@ -114,6 +114,7 @@ async def call_scope(
     tenant_id: str,
     operation: Operation,
     request_id: UUID,
+    trace_metadata: Mapping[str, str] | None = None,
 ) -> AsyncGenerator[CallContext, None]:
     """Set ``current_call_context`` for the duration of the block.
 
@@ -130,6 +131,10 @@ async def call_scope(
         scope. In HTTP requests this is the same UUID set in the
         ``X-Request-ID`` header by ``RequestIdMiddleware``; non-HTTP
         callers pass a freshly-generated ``uuid4()``.
+    trace_metadata : Mapping[str, str] | None
+        Opaque references added to the metadata of every Langfuse trace
+        span opened inside the scope. The caller must admit only
+        ID-shaped values (see :func:`qfa.api.dependencies.call_scope_for`).
 
     Yields
     ------
@@ -140,6 +145,7 @@ async def call_scope(
         tenant_id=tenant_id,
         operation=operation,
         call_id=request_id,
+        trace_metadata=dict(trace_metadata or {}),
     )
     token = current_call_context.set(ctx)
     try:

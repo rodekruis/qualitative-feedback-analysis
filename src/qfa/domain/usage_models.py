@@ -65,6 +65,10 @@ class CallContext(BaseModel):
         Correlation ID for the API call. All LLM calls made inside one
         ``call_scope`` share this ID, enabling per-invocation cost
         aggregation across the fan-out of LLM calls.
+    trace_metadata : dict[str, str]
+        Opaque upstream references (EspoCRM record and process IDs) for
+        the Langfuse trace metadata. Never content or personal data:
+        the driving adapter admits only ID-shaped values.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -72,6 +76,7 @@ class CallContext(BaseModel):
     tenant_id: str
     operation: Operation
     call_id: UUID
+    trace_metadata: dict[str, str] = Field(default_factory=dict)
 
 
 class LLMCallRecord(BaseModel):

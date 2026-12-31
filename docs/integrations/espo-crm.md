@@ -206,6 +206,25 @@ The insight call tracks a single status field, `autoInsightStatus`, moving throu
 
 Tracks `autoSummaryStatus` on the meeting record through the same states, with `autoSummaryErrorCode` and `autoSummaryErrorMessage` on failure. On success it writes the response `summary` and `title` to `generatedSummary` and `generatedTitle`.
 
+### Tracing a failed request back to EspoCRM
+
+Each QFA call in the three flowcharts sends the
+[EspoCRM trace headers](../rest-api/index.md#espocrm-trace-headers): the
+instance, the ID of the current `BpmnProcess` run, and the ID of the feedback,
+insight or meeting record. QFA adds them to the metadata of the Langfuse trace.
+The insight flow does not send the IDs of the feedback and meeting records in
+the insight. Open the insight to find them.
+
+To find the failed step of a request:
+
+1. In Langfuse, open the trace and read `espo_instance` and `espo_process_id` in its metadata.
+2. Open `https://<espo_instance>/#BpmnProcess/view/<espo_process_id>`.
+3. Look at the failed step of the process in EspoCRM.
+
+The IDs are references, not anonymous data: a person with access to EspoCRM can
+open the record. The record contents stay in EspoCRM behind its access controls.
+If a flowchart fails before it calls QFA, there is no QFA trace.
+
 ## Flowcharts
 
 The three workflows above are implemented as EspoCRM flowcharts, built and maintained inside the EspoCRM UI. Exports of these flowcharts are stored in `scripts/espo_crm/flowcharts/` as CSV files:
@@ -298,5 +317,6 @@ Set the required thresholds before activating the flow. Choose values based on h
 | `QFA_API_KEY` | Bearer token for the QFA instance |
 | `QFA_ESPO_FEEDBACK_BASE_URL` | Feedback detail view, e.g. `https://cea.feedbackmanagement.dev2.510.global/#CFeedbackData/view`. The insight flow sends it as `espo_feedback_base_url` so analyses link to the feedback records they cite. |
 | `QFA_ESPO_MEETING_BASE_URL` | Meeting detail view ending in `/#CCommunityMeetingData/view`. Both Insight and Community Meeting read this secret directly. Provision it even when testing feedback-only insights. |
+| `QFA_ESPO_INSTANCE` | Optional. Hostname of this EspoCRM instance, e.g. `cea.feedbackmanagement.dev2.510.global`. The flowcharts send it as `X-Espo-Instance`, so a Langfuse trace shows which instance to open. If it is not set, traces do not show the instance. |
 | `LANGFUSE_HOST` | For ratings only: the Langfuse base URL, without `/api/public/scores`. |
 | `LANGFUSE_BASIC_AUTH` | For ratings only: the Basic authorization value for the intended Langfuse project. Keep the `Authorization: Basic {#secrets.LANGFUSE_BASIC_AUTH}` reference in the CSV. |

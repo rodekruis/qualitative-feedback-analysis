@@ -1,10 +1,12 @@
 """FastAPI dependency functions for authentication and service injection."""
 
+import logging
+import re
 from collections.abc import AsyncIterator
-from typing import Callable
+from typing import Annotated, Callable
 from uuid import UUID
 
-from fastapi import Depends, Request, Security
+from fastapi import Depends, Header, Request, Security
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -174,6 +176,54 @@ async def authenticate_request(
         raise AuthenticationError(error_message)
 
 
+logger = logging.getLogger(__name__)
+
+_EspoHeader = Annotated[
+    str | None,
+    Header(
+        description=(
+            "Optional EspoCRM reference for the Langfuse trace metadata. "
+            "A value with the wrong format is dropped; the request still runs."
+        ),
+    ),
+]
+
+#: EspoCRM record and process IDs: the default 17-hex-character ID, or a UUID.
+_ESPO_ID = re.compile(
+    r"[0-9a-f]{17}|[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+_HOSTNAME = re.compile(
+    r"(?=.{1,253}\Z)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+"
+)
+"""A fully qualified hostname: at least one dot, so a bare word never passes."""
+
+
+def espo_trace_references(values: dict[str, str | None]) -> dict[str, str]:
+    """Keep the EspoCRM references that are safe to send to Langfuse (#573).
+
+    ``espo_instance`` must be a hostname, every other key an EspoCRM ID, so
+    free text (names, contact details) never reaches Langfuse. A missing
+    value is skipped; a malformed one is dropped with a warning that names
+    the key, never the value.
+    """
+    references: dict[str, str] = {}
+    for key, value in values.items():
+        if not value:
+            continue
+        value = value.strip()
+        if key == "espo_instance":
+            value, pattern = value.lower(), _HOSTNAME
+        else:
+            pattern = _ESPO_ID
+        if pattern.fullmatch(value):
+            references[key] = value
+        else:
+            logger.warning("Dropped malformed %s trace reference", key)
+    return references
+
+
 def call_scope_for(
     operation: Operation,
 ) -> Callable[..., AsyncIterator[CallContext]]:
@@ -190,6 +240,8 @@ def call_scope_for(
     This is then used for anything that requires the call context, such at usage
     tracking in :class:`~TrackingLLMAdapter`. A body ``RequestValidationError``
     is also traced to Langfuse here, while the scope is still active.
+    The optional ``X-Espo-*`` headers become the scope's ``trace_metadata``
+    (see :func:`espo_trace_references`).
 
     Use inline at the route, e.g.
     ``Depends(call_scope_for(Operation.ANALYZE))``. FastAPI evaluates the
@@ -209,12 +261,26 @@ def call_scope_for(
 
     async def _scope(
         request: Request,
+        x_espo_instance: _EspoHeader = None,
+        x_espo_process_id: _EspoHeader = None,
+        x_espo_feedback_id: _EspoHeader = None,
+        x_espo_insight_id: _EspoHeader = None,
+        x_espo_meeting_id: _EspoHeader = None,
         tenant: TenantApiKey = Depends(authenticate_request),
     ) -> AsyncIterator[CallContext]:
         async with call_scope(
             tenant_id=tenant.tenant_id,
             operation=operation,
             request_id=UUID(request.state.request_id),
+            trace_metadata=espo_trace_references(
+                {
+                    "espo_instance": x_espo_instance,
+                    "espo_process_id": x_espo_process_id,
+                    "espo_feedback_id": x_espo_feedback_id,
+                    "espo_insight_id": x_espo_insight_id,
+                    "espo_meeting_id": x_espo_meeting_id,
+                }
+            ),
         ) as ctx:
             try:
                 yield ctx

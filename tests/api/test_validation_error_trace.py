@@ -122,3 +122,28 @@ async def test_422_without_a_request_tracer_still_returns_422(client):
     resp = await client.post("/v1/analyze-bulk", json=_invalid_body(), headers=AUTH)
 
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_422_span_carries_the_espo_references(traced_client, exporter):
+    """The X-Espo-* headers reach the trace metadata; a malformed one is dropped."""
+    headers = {
+        **AUTH,
+        "X-Espo-Instance": "CRM.Example.org",
+        "X-Espo-Process-Id": "69e1fd8d40608eaa5",
+        "X-Espo-Insight-Id": "68f111c7226a2c5e3",
+        "X-Espo-Feedback-Id": SENTINEL,
+    }
+
+    resp = await traced_client.post(
+        "/v1/analyze-bulk", json=_invalid_body(), headers=headers
+    )
+
+    assert resp.status_code == 422
+    [span] = exporter.get_finished_spans()
+    metadata = json.loads(span.attributes["langfuse.trace.metadata"])
+    assert metadata["espo_instance"] == "crm.example.org"
+    assert metadata["espo_process_id"] == "69e1fd8d40608eaa5"
+    assert metadata["espo_insight_id"] == "68f111c7226a2c5e3"
+    assert "espo_feedback_id" not in metadata
+    assert "espo_meeting_id" not in metadata

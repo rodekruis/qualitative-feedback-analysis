@@ -211,6 +211,20 @@ This is presentational only — it rewrites the already-generated `analysis`/`su
 - Plain Markdown only. EspoCRM shows raw HTML in a Text field as text, so there is no `<details>` fold, and EspoCRM headings have no anchors to link to.
 - `/v1/summarize-bulk` does not change.
 
+## EspoCRM trace headers
+
+The LLM endpoints accept these optional headers. QFA adds each valid value to the Langfuse trace metadata of the request, so an operator can find the EspoCRM run behind a trace.
+
+| Header | Trace metadata key | Valid value |
+|---|---|---|
+| `X-Espo-Instance` | `espo_instance` | Hostname of the EspoCRM instance, with at least one dot. QFA stores it in lowercase. |
+| `X-Espo-Process-Id` | `espo_process_id` | ID of the `BpmnProcess` run, not of the flowchart |
+| `X-Espo-Feedback-Id` | `espo_feedback_id` | ID of the `CFeedbackData` record |
+| `X-Espo-Insight-Id` | `espo_insight_id` | ID of the `CInsight` record |
+| `X-Espo-Meeting-Id` | `espo_meeting_id` | ID of the `CCommunityMeetingData` record |
+
+An EspoCRM ID is 17 hexadecimal characters, or a UUID. QFA drops an empty value without a log line. QFA drops a value with a different format and logs only the header name, so names or text never reach Langfuse. A dropped header never makes the request fail.
+
 ## Usage endpoint response shape
 
 All usage endpoints return aggregated stats in two parallel views:

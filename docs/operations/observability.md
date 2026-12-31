@@ -244,7 +244,7 @@ Each span carries these attributes:
 - `langfuse.observation.model.name`
 - `langfuse.user.id`, set to the tenant ID (matches the per-tenant grouping in `GET /v1/usage`)
 - `langfuse.trace.tags`, set to the operation, inside an active request (unset for scripts and tests run outside one)
-- `langfuse.trace.metadata`, set to the deployed `version` and `commit` (JSON), inside an active request
+- `langfuse.trace.metadata`, set to the deployed `version` and `commit` (JSON), inside an active request. It also holds the EspoCRM references of the request, when EspoCRM sends them (see [EspoCRM trace headers](../rest-api/index.md#espocrm-trace-headers)).
 - `langfuse.observation.usage_details` and `langfuse.observation.cost_details` (JSON, holding token counts and cost)
 - `langfuse.observation.prompt.name` and `langfuse.observation.prompt.version`, set only when the call site named a prompt from `qfa.services.prompt_registry.SYSTEM_PROMPTS` and that name has a version in `GET /v1/health`'s `prompts` field (#398)
 

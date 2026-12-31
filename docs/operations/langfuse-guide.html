@@ -257,7 +257,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
           <dt>Cost</dt><dd>$0.027</dd>
           <dt>Latency</dt><dd>9.6 s</dd>
           <dt>Tags</dt><dd>analyze</dd>
-          <dt>Metadata</dt><dd>version 2.11.0 · commit 610a80d</dd>
+          <dt>Metadata</dt><dd>version 2.11.0 · commit 610a80d · espo_instance crm.example.org · espo_process_id 69e1fd8d40608eaa5 · espo_insight_id 68f111c7226a2c5e3</dd>
         </dl>
         <div class="empty-box">Input: empty · Output: empty. QFA never sends the text.</div>
         <div class="chips" aria-label="Scores on this trace">
@@ -282,6 +282,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
       <tbody>
         <tr><td>What happened in one request</td><td>Tracing, then Traces</td><td>Search by request ID. Each trace shows its calls, time, cost and scores.</td></tr>
         <tr><td>Why a request failed (error 413 or 422)</td><td>Tracing, then Observations</td><td>Filter on level ERROR. For 413, the metadata shows the estimated number of tokens and the limit. For 422, it shows each field that is not correct and the error type.</td></tr>
+        <tr><td>Which EspoCRM run sent a request</td><td>Tracing, then Traces</td><td>Open the trace and read the metadata. <code>espo_instance</code> and <code>espo_process_id</code> give the address of the flowchart run: <code>https://&lt;espo_instance&gt;/#BpmnProcess/view/&lt;espo_process_id&gt;</code>. <code>espo_feedback_id</code>, <code>espo_insight_id</code> or <code>espo_meeting_id</code> give the record. The record itself stays in EspoCRM.</td></tr>
         <tr><td>How busy the service is</td><td>Dashboards</td><td>Number of traces and calls per day, and the time that calls take.</td></tr>
         <tr><td>Which organizations use QFA</td><td>Users</td><td>Each tenant ID with its number of calls, tokens and cost. The ID is a random string, so you must look up the country in another system.</td></tr>
         <tr><td>What it costs</td><td>Dashboards or Users</td><td>Cost per call, per day, per model and per tenant.</td></tr>
