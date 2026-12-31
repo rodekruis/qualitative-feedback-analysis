@@ -4,7 +4,7 @@ Helper script (run manually, not in CI). Two use cases:
 
 1. **Quality smoke test** — fire one request with ``--concurrency 1``
    and inspect the response. Same surface as a real client; lets you
-   confirm hierarchical mode works end-to-end against the live LLM.
+   confirm the endpoint works end-to-end against the live LLM.
 2. **Stress test** — fire ``--concurrency N`` parallel requests against
    ``/v1/analyze`` to measure latency distribution and failure modes
    under load. This is the production usage vector — anything else
@@ -14,8 +14,7 @@ Helper script (run manually, not in CI). Two use cases:
 The interactive **quality-analysis notebook** in
 ``notebooks/analyze_corpus.ipynb`` covers a different need: it imports
 :func:`qfa.api.composition.build_analyze_service` and calls
-``analyze_hierarchical`` in-process so you can step through chunking,
-swap settings per-cell, and plot ``coding_trends`` without a server.
+``analyze_bulk`` in-process so you can swap settings per cell and plot ``coding_trends`` without a server.
 Use the notebook to study behaviour; use this script to measure
 behaviour under realistic load.
 
@@ -68,8 +67,7 @@ DEFAULT_PROMPT = (
     "time period covered by the records."
 )
 
-# Hierarchical analysis can take a while for large samples (each chunk
-# is a separate LLM call). Give the client a generous timeout above
+# An analysis can take minutes for a large sample. Give the client a generous timeout above
 # whatever the server enforces; failure modes worth observing are
 # server-side rejects, not client-side cut-offs.
 DEFAULT_TIMEOUT_S = 600.0
@@ -137,7 +135,6 @@ def build_request(
     records: list[dict[str, Any]],
     prompt: str,
     *,
-    mode: str = "hierarchical",
     period: str | None = None,
 ) -> dict[str, Any]:
     """Shape a ``/v1/analyze`` request body from sampled records.
@@ -156,7 +153,6 @@ def build_request(
     body: dict[str, Any] = {
         "feedback_records": projected_records,
         "prompt": prompt,
-        "mode": mode,
     }
     if period is not None:
         body["period"] = period
@@ -246,7 +242,6 @@ async def run_batch(
     concurrency: int = 1,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     prompt: str = DEFAULT_PROMPT,
-    mode: str = "hierarchical",
     period: str | None = None,
     total_calls: int | None = None,
 ) -> list[RunResult]:
@@ -270,7 +265,7 @@ async def run_batch(
         Max in-flight requests at once.
     timeout_s : float
         Per-request httpx timeout (read + write + pool).
-    prompt, mode, period : forwarded to :func:`build_request`.
+    prompt, period : forwarded to :func:`build_request`.
     total_calls : int | None
         How many requests to fire in total. Defaults to ``concurrency``
         — i.e. fan out N parallel calls once. Set higher to sustain
@@ -289,7 +284,6 @@ async def run_batch(
     body = build_request(
         records,
         prompt,
-        mode=mode,
         period=period,
     )
     semaphore = asyncio.Semaphore(concurrency)
@@ -478,13 +472,6 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Analyst prompt sent on every request",
     )
     parser.add_argument(
-        "--mode",
-        type=str,
-        choices=("hierarchical", "single_pass"),
-        default="hierarchical",
-        help="Analysis mode (default: hierarchical)",
-    )
-    parser.add_argument(
         "--period",
         type=str,
         choices=("day", "week", "month"),
@@ -530,7 +517,6 @@ async def _amain(args: argparse.Namespace) -> int:
         concurrency=args.concurrency,
         timeout_s=args.timeout,
         prompt=args.prompt,
-        mode=args.mode,
         period=args.period,
         total_calls=args.total_calls,
     )

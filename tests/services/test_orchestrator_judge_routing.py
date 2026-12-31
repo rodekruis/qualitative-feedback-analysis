@@ -1,7 +1,7 @@
 """Tests for routing judge calls to a separate LLM connection (#258).
 
 Why its own module: the property under test is *which client served which
-call*, which cuts across five use-case methods that otherwise have little
+call*, which cuts across several use-case methods that otherwise have little
 in common. Each test drives a real use-case method with two distinguishable
 fakes — one primary, one judge — and asserts the split, so a future refactor
 that quietly re-points a call site at ``self._llm`` fails here rather than
@@ -14,7 +14,7 @@ a counterpart asserting the single-client default.
 The coding per-level judge (#310) is the only site whose call count is not
 fixed: it fans out to one judge call per level per selected path.
 
-Two of the five call sites moved out of ``Orchestrator`` into
+Two of the call sites moved out of ``Orchestrator`` into
 :class:`~qfa.services.summarize.SummarizeService` (#264). The routing tests
 stay together here rather than following the use case into
 ``test_summarize.py``: what they pin is the cross-service split, and splitting
@@ -45,7 +45,6 @@ from qfa.domain.models import (
 )
 from qfa.domain.ports import (
     AnonymizationPort,
-    EmbeddingPort,
     LLMPort,
     UsageRepositoryPort,
 )
@@ -57,7 +56,7 @@ from qfa.services.coding import CodingService
 from qfa.services.coding_classifier import CodingResponse
 from qfa.services.llm_call_executor import LLMCallExecutor
 from qfa.services.summarize import SummarizeService
-from qfa.settings import AnalyzeSettings, OrchestratorSettings
+from qfa.settings import OrchestratorSettings
 
 TENANT_ID = "tenant-42"
 LLM_TIMEOUT = 30.0
@@ -67,7 +66,7 @@ MAX_TOKENS = 100_000
 # ``_parse_judge_quality_score`` (the same ``parse_judge_components`` the
 # analyse judge below uses). Weights are equal so the weighted total stays
 # 0.75, matching what the pre-#352 bare-float fixture asserted. It doubles as
-# generic free text for the map/reduce/analysis calls.
+# generic free text for the analysis calls.
 JUDGE_PARSEABLE_TEXT = (
     "FAITHFULNESS: 0.75\nCOVERAGE: 0.75\nCLARITY: 0.75\n"
     "UNCERTAINTY_EXPLANATION: The summary is faithful to the source."
@@ -80,7 +79,7 @@ JUDGE_PARSEABLE_TEXT = (
 # than sharing ``JUDGE_PARSEABLE_TEXT`` above.
 CODING_JUDGE_PARSEABLE_TEXT = "SCORE: 0.9\nEXPLANATION: clearly relevant"
 
-# The analyse judge (analyze_bulk and the hierarchical leaf judge) parses
+# The analyse judge parses
 # FAITHFULNESS:/COVERAGE:/CLARITY:/UNCERTAINTY_EXPLANATION: lines instead
 # (``analyze._parse_analyze_judge_response``) — same provider-compatibility
 # constraint as the coding judge above, different field names.
@@ -100,7 +99,7 @@ class RoutingLLM(LLMPort):
     Payloads are selected by ``response_model`` because that is what actually
     distinguishes the call kinds in the orchestrator (``CodingResponse`` for
     the one-shot coding pick, the concrete summary models for generation,
-    and ``str`` for everything free-text — including the analyse/leaf and
+    and ``str`` for everything free-text — including the analyse and
     coding judges, both of which parse their own free-text format
     (``FAITHFULNESS:``/``COVERAGE:``/``CLARITY:``/``UNCERTAINTY_EXPLANATION:``
     and ``SCORE:``/``EXPLANATION:`` respectively) out of that same ``str``
@@ -211,21 +210,6 @@ class FakeUsageRepository(UsageRepositoryPort):
     async def get_all_usage_by_operation(self, from_=None, to=None):
         """Unused here — these tests only exercise the write path."""
         raise NotImplementedError
-
-
-class TwoClusterEmbedder(EmbeddingPort):
-    """Deterministic embedder splitting records into two well-separated clusters.
-
-    Hierarchical analysis needs more than one chunk for the leaf-judge phase to
-    be interesting, and real embeddings would make the chunk count depend on a
-    model rather than on the test.
-    """
-
-    def embed(self, texts):
-        """Map each text to one of two far-apart 2-D points by keyword."""
-        return tuple(
-            (0.0, 0.0) if "water" in text.lower() else (100.0, 100.0) for text in texts
-        )
 
 
 def _records(count: int, text: str, prefix: str) -> tuple[FeedbackRecordModel, ...]:
@@ -356,8 +340,6 @@ def _build_analyze(
         llm=primary,
         judge_llm=judge,
         anonymizer=anonymizer,
-        settings=settings,
-        max_total_tokens=MAX_TOKENS,
         **kwargs,
     )
 
@@ -456,7 +438,7 @@ class TestDefaultsToThePrimaryClient:
 
 
 class TestJudgeCallsRouteToTheJudgeClient:
-    """Each of the five judge call sites issues its call on the judge client."""
+    """Each judge call site issues its call on the judge client."""
 
     @pytest.mark.asyncio
     async def test_analyze_judge_call(self) -> None:
@@ -518,83 +500,6 @@ class TestJudgeCallsRouteToTheJudgeClient:
         assert primary.response_models == [SummaryResultModel]
         assert judge.response_models == [str]
         assert result.quality_score == 0.75
-
-    @pytest.mark.asyncio
-    async def test_hierarchical_leaf_judges_only(self) -> None:
-        """Map and reduce stay on the primary; only the leaf judges move.
-
-        These three call kinds share one helper and one semaphore, so this is
-        the site where a routing mistake is easiest to make and hardest to
-        spot — map partials silently graded by, or generated on, the wrong
-        model would still produce a plausible-looking result.
-        """
-        primary = RoutingLLM("primary")
-        judge = RoutingLLM("judge", text_payload=ANALYZE_JUDGE_PARSEABLE_TEXT)
-        analyze = _build_analyze(
-            primary,
-            judge,
-            embedder=TwoClusterEmbedder(),
-            analyze_settings=AnalyzeSettings(min_cluster_size=2),
-        )
-        records = _records(4, "water access was limited " * 5, "w") + _records(
-            4, "health clinic medicine " * 5, "h"
-        )
-
-        result = await analyze.analyze_hierarchical(
-            AnalysisRequestModel(
-                feedback_records=records,
-                prompt="trends?",
-                tenant_id=TENANT_ID,
-                mode="hierarchical",
-            ),
-            _deadline(),
-        )
-
-        # Map + reduce are free-text calls and all landed on the primary.
-        assert primary.calls
-        assert set(primary.response_models) == {str}
-        # Every judge call, and only judge calls, landed on the judge client.
-        assert judge.calls
-        assert set(judge.response_models) == {str}
-        assert result.confidence == 0.8
-
-    @pytest.mark.asyncio
-    async def test_hierarchical_judge_calls_still_share_the_primary_semaphore(
-        self,
-    ) -> None:
-        """Splitting the client does not split the concurrency bound.
-
-        The semaphore caps total in-flight hierarchical calls, not calls per
-        connection. Had the judge client been given its own bound, a judge
-        phase could run ``max_concurrent_chunks`` calls *on top of* the map
-        phase and blow past the intended ceiling.
-        """
-        primary = RoutingLLM("primary")
-        judge = RoutingLLM("judge", text_payload=ANALYZE_JUDGE_PARSEABLE_TEXT)
-        analyze = _build_analyze(
-            primary,
-            judge,
-            embedder=TwoClusterEmbedder(),
-            analyze_settings=AnalyzeSettings(min_cluster_size=2),
-        )
-        records = _records(4, "water access was limited " * 5, "w") + _records(
-            4, "health clinic medicine " * 5, "h"
-        )
-
-        await analyze.analyze_hierarchical(
-            AnalysisRequestModel(
-                feedback_records=records,
-                prompt="trends?",
-                tenant_id=TENANT_ID,
-                mode="hierarchical",
-            ),
-            _deadline(),
-        )
-
-        # Every judge call went through the bounded helper, so it carries a
-        # deadline-derived timeout rather than the port's default.
-        assert judge.calls
-        assert all(call["timeout"] <= LLM_TIMEOUT for call in judge.calls)
 
     @pytest.mark.asyncio
     async def test_coding_per_level_judge_calls(self) -> None:

@@ -57,12 +57,11 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Tracer
 
-from qfa.adapters.embedding import build_onnx_embedder
 from qfa.adapters.evaluation import LangfuseEvaluationAdapter, NoOpEvaluationAdapter
 from qfa.adapters.kobo import KoboClient
 from qfa.adapters.presidio_anonymizer import PresidioAnonymizer
 from qfa.adapters.prompts import LangfusePromptAdapter, NoOpPromptAdapter
-from qfa.domain.ports import EmbeddingPort, EvaluationPort, KoboPort, LLMPort
+from qfa.domain.ports import EvaluationPort, KoboPort, LLMPort
 from qfa.services.analyze import AnalyzeService
 from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.coding import CodingService
@@ -73,7 +72,6 @@ from qfa.services.sensitivity import SensitivityService
 from qfa.services.summarize import SummarizeService
 from qfa.settings import (
     AppSettings,
-    EmbeddingSettings,
     JudgeLLMSettings,
     LangfuseSettings,
     LLMSettings,
@@ -113,8 +111,7 @@ class ServiceGraph:
     coding : CodingService
         The assign-codes use case, backing ``POST /v1/assign-codes``.
     analyze : AnalyzeService
-        The analyze use case (analyze_bulk, analyze_hierarchical),
-        extracted in #266.
+        The analyze use case, extracted in #266.
     summarize : SummarizeService
         The summarize / summarize_bulk use cases, extracted in #264.
     prompt_versions : dict[str, int]
@@ -191,45 +188,6 @@ def resolve_judge_llm_settings(
     }
     overrides["api_version"] = judge.api_version or ""
     return primary.model_copy(update=overrides)
-
-
-def build_embedder(settings: EmbeddingSettings) -> EmbeddingPort | None:
-    """Build the self-hosted embedding adapter, or return None when unconfigured.
-
-    The embedder is optional: when ``EMBEDDING_MODEL_PATH`` is not set this
-    returns ``None``, and a ``mode=hierarchical`` request then fails with
-    502 ``analysis_unavailable`` (:class:`~qfa.services.analyze.AnalyzeService`
-    raises ``AnalysisError`` when its embedder is ``None``); ``single_pass``
-    is unaffected.
-    Production deployments set the path variables; local / CI runs omit them
-    so the normal test suite never downloads a multi-GB model.
-
-    Parameters
-    ----------
-    settings : EmbeddingSettings
-        Embedding configuration loaded from environment variables.
-
-    Returns
-    -------
-    EmbeddingPort | None
-        A fully-constructed ``OnnxEmbedder`` (for the configured
-        ``EMBEDDING_MODEL_KIND``), or ``None`` when ``model_path`` is empty.
-    """
-    if not settings.model_path:
-        logger.info(
-            "EMBEDDING_MODEL_PATH not set — hierarchical mode requires it at runtime"
-        )
-        return None
-    return build_onnx_embedder(
-        model_kind=settings.model_kind,
-        model_path=settings.model_path,
-        tokenizer_path=settings.tokenizer_path or settings.model_path,
-        revision_hash=settings.revision_hash,
-        dense_dim=settings.dense_dim,
-        max_tokens=settings.max_tokens,
-        intra_op_num_threads=settings.intra_op_num_threads,
-        batch_size=settings.batch_size,
-    )
 
 
 def build_evaluator(settings: LangfuseSettings) -> EvaluationPort:
@@ -366,7 +324,6 @@ def build_services(
     *,
     llm: LLMPort | None = None,
     judge_llm: LLMPort | None = None,
-    embedder: EmbeddingPort | None = None,
     evaluator: EvaluationPort | None = None,
     prompt_versions: dict[str, int] | None = None,
     kobo: KoboPort | None = None,
@@ -384,7 +341,7 @@ def build_services(
     lifespan and out-of-process callers (scripts, notebooks). It owns
     the construction of the services' driven dependencies that do
     not require a database connection: the anonymiser, the LLM client
-    (when not overridden), and the optional embedder — plus the one
+    (when not overridden) — plus the one
     :class:`LLMCallExecutor` every service shares.
 
     Every service is built over the *same*
@@ -396,8 +353,8 @@ def build_services(
     ----------
     settings : AppSettings
         Loaded application settings. Sub-settings consulted:
-        ``llm`` (for the default LLM client), ``embedding`` (for the
-        default embedder), ``orchestrator``, and ``analyze``.
+        ``llm`` (for the default LLM client), ``orchestrator``, and
+        ``analyze``.
     llm : LLMPort | None, optional
         Pre-built LLM port to use instead of constructing one from
         ``settings.llm``. The FastAPI lifespan passes a
@@ -417,16 +374,6 @@ def build_services(
         independently of ``llm``: a caller that injects a fake primary and
         has ``JUDGE_LLM_MODEL`` set in the environment should inject a judge
         fake too, or it will get a real judge client alongside the fake.
-    embedder : EmbeddingPort | None, optional
-        Pre-built embedder to use instead of constructing one from
-        ``settings.embedding``. Pass an explicit value when the caller
-        has already constructed one (e.g. the lifespan, which logs its
-        construction before delegating). ``None`` (the default) builds
-        one via :func:`build_embedder` and may legitimately remain
-        ``None`` when the embedding model path is unset — in that case
-        hierarchical analysis will fail at runtime with ``AnalysisError``
-        (single-pass remains usable). Only :class:`AnalyzeService` takes
-        it; no other use case needs an embedder.
     evaluator : EvaluationPort | None, optional
         Pre-built live judge-score adapter to use instead of constructing
         one from ``settings.langfuse``. ``None`` (the default) builds one
@@ -472,9 +419,6 @@ def build_services(
 
             judge_llm = build_llm_client(judge_settings)
 
-    if embedder is None:
-        embedder = build_embedder(settings.embedding)
-
     if evaluator is None:
         evaluator = build_evaluator(settings.langfuse)
 
@@ -518,10 +462,7 @@ def build_services(
         llm=llm,
         judge_llm=judge_llm,
         anonymizer=anonymizer,
-        settings=settings.orchestrator,
         analyze_settings=settings.analyze,
-        max_total_tokens=settings.llm.max_total_tokens,
-        embedder=embedder,
         evaluator=evaluator,
         prompt_versions=prompt_versions,
         background_judges=background_judges,
@@ -538,9 +479,6 @@ def build_services(
         ),
         coding=coding,
         analyze=analyze,
-        # Neither summarisation path runs the token-budget guard or needs an
-        # embedder, so the service asks for neither — the constructor is the
-        # use cases' real dependency surface (ADR-017, option A).
         summarize=SummarizeService(
             llm=llm,
             judge_llm=judge_llm,
@@ -568,15 +506,11 @@ def build_analyze_service(
     *,
     llm: LLMPort | None = None,
     judge_llm: LLMPort | None = None,
-    embedder: EmbeddingPort | None = None,
 ) -> AnalyzeService:
     """Build only the :class:`AnalyzeService` half of :func:`build_services`.
 
     Convenience wrapper for scripts and notebooks that drive
-    ``analyze_bulk`` / ``analyze_hierarchical`` in-process. Pass
-    ``embedder`` (or configure ``EMBEDDING_MODEL_PATH``) for the
-    hierarchical mode; without one it raises ``AnalysisError`` at request
-    time and ``single_pass`` still works.
+    ``analyze_bulk`` in-process.
     """
-    services = build_services(settings, llm=llm, judge_llm=judge_llm, embedder=embedder)
+    services = build_services(settings, llm=llm, judge_llm=judge_llm)
     return services.analyze

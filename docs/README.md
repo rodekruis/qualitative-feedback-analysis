@@ -37,5 +37,6 @@ The [security and privacy brief](https://rodekruis.github.io/qualitative-feedbac
 - [KoboToolbox coding](integrations/kobo.md) — set up a Kobo form so that QFA codes each new submission and writes the codes back.
 - [EspoCRM integration](integrations/espo-crm.md) — what the EspoCRM server-side scripts call, how they authenticate, and how failures surface on the record.
 - [Using QFA flowcharts on other EspoCRM instances](integrations/espo-crm-other-instances.md) — onboarding and upgrading instances whose entity or field names differ.
+- [Migration guide for 4.0.0](migration/4.0.0-breaking-changes.md) — hierarchical analysis removed in 4.0.0.
 - [Migration guide for 0.14.0](migration/0.14.0-breaking-changes.md) — breaking field renames in 0.14.0.
 - [GitHub releases](https://github.com/rodekruis/qualitative-feedback-analysis/releases) — the source of truth for what shipped in each version.

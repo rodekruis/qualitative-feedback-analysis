@@ -10,11 +10,11 @@
 # --timeout is a gunicorn *heartbeat* check (the asgi worker ticks it from a
 # coroutine every second), not a request-duration limit — a request that only
 # awaits I/O never trips it. Left unset it defaulted to gunicorn's 30s, and a
-# request running synchronous CPU work (Presidio anonymisation, ONNX
-# embedding) on the event loop thread starved that heartbeat well before the
+# request running synchronous CPU work (Presidio
+# anonymisation) on the event loop thread starved that heartbeat well before the
 # request itself was anywhere near LLM_TIMEOUT_SECONDS (230s), so gunicorn
 # SIGKILLed workers that were still on-budget. 60s now: with #325's
-# anonymisation and embedding calls off the event loop thread
+# anonymisation calls off the event loop thread
 # (asyncio.to_thread), the heartbeat coroutine should never be starved by
 # request work, so this is sized to catch a genuinely wedged worker fast, not
 # to accommodate a slow request.

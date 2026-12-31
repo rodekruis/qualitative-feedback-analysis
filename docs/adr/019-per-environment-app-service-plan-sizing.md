@@ -4,6 +4,9 @@
 
 Accepted (amended 2026-08-20 — see "Alert threshold adjustment" below)
 
+> #563 removed the ONNX embedder that this decision counts as resident memory.
+> The plan sizes did not change.
+
 ## Context
 
 On the B2 plan the App Service sat close to its memory ceiling while serving
@@ -15,7 +18,7 @@ footprint.
 What holds memory in this service:
 
 - The **BGE-M3 ONNX embedder is baked into the image** and, once loaded, stays
-  resident for the process lifetime ([ADR-014](014-embedding-port-and-self-hosted-model.md),
+  resident for the process lifetime ([ADR-014](obsolete/014-embedding-port-and-self-hosted-model.md),
   `src/qfa/adapters/embedding.py`).
 - The **per-request corpus** plus per-batch tokeniser padding — one
   `session.run()` per batch of `EMBEDDING_BATCH_SIZE` records (default 100).
@@ -66,7 +69,7 @@ into the image and load it on demand.
 - **Con**: Each lever trades throughput or latency for headroom, and none of
   them moves the ceiling — the same graph reappears at higher load.
 - **Con**: On-demand model loading turns a one-off startup cost into a
-  per-request one, against [ADR-014](014-embedding-port-and-self-hosted-model.md).
+  per-request one, against [ADR-014](obsolete/014-embedding-port-and-self-hosted-model.md).
 
 ### C. Upgrade every environment uniformly (rejected)
 

@@ -24,7 +24,6 @@ from qfa.adapters.llm_client import LiteLLMClient
 from qfa.adapters.tracking_llm import TrackingLLMAdapter
 from qfa.adapters.usage_repository import SqlAlchemyUsageRepository
 from qfa.api.composition import (
-    build_embedder,
     build_langfuse_tracer,
     build_services,
     resolve_judge_llm_settings,
@@ -845,14 +844,11 @@ def _make_lifespan(llm_factory: LLMFactory):
         3. Create the async DB engine and wrap *both* base LLMs in
            ``TrackingLLMAdapter`` so every call attempt is recorded —
            an unwrapped judge client would omit judge calls from usage.
-        4. Build the embedder here (rather than inside
-           ``build_services``) so its construction is visible in
-           startup logs before any traffic arrives.
-        5. Delegate to :func:`qfa.api.composition.build_services`
+        4. Delegate to :func:`qfa.api.composition.build_services`
            to assemble the application services over one shared
            ``LLMCallExecutor`` — it also registers custom LiteLLM model
            prices needed for ``completion_cost()``.
-        6. Publish each service (``sensitivity_service``, ``coding_service``,
+        5. Publish each service (``sensitivity_service``, ``coding_service``,
            ``analyze_service``, ``summarize_service``) plus ``api_keys``,
            ``settings``, ``usage_repo``, ``prompt_versions`` (the
            Langfuse prompt-sync result ``build_services`` already computed,
@@ -910,22 +906,10 @@ def _make_lifespan(llm_factory: LLMFactory):
                 judge_settings.model,
             )
 
-        # Build the embedder here (not inside the factory) so we can log
-        # its construction at startup — operators rely on these lines to
-        # confirm hierarchical mode is available before any traffic hits.
-        if settings.embedding.model_path:
-            logger.info(
-                "Loading embedding model from %s ...", settings.embedding.model_path
-            )
-        embedder = build_embedder(settings.embedding)
-        if embedder is not None:
-            logger.info("Embedding model ready (hierarchical analysis available)")
-
         services = build_services(
             settings,
             llm=tracked_llm,
             judge_llm=tracked_judge_llm,
-            embedder=embedder,
         )
 
         app.state.auth_orchestrator = AuthOrchestrator(

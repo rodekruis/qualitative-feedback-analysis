@@ -7,17 +7,15 @@ people ask about most: regenerating the `analyze_corpus.yaml` fixture.
 | Script                          | What it does                                                     |
 | ------------------------------- | ---------------------------------------------------------------- |
 | `check_pool_masking.py`         | Print which words the anonymizer masks in a records/prompts pair, for each analyst prompt. Writes nothing back. |
-| `fetch_embedding_model.py`      | Download an ONNX embedder (`--model` e5-base/e5-small/bge-m3; default e5-base) to a gitignored local path (dev). |
 | `generate_corpus.py`            | Build / regenerate `fixtures/analyze_corpus.yaml` (see below).   |
 | `generate_corpus.prompt.md`     | LLM prompt that fills in `text` during corpus generation.        |
 | `stress_analyze.py`             | Drive `POST /v1/analyze` with a seeded corpus sample, single-call or in parallel (see below). |
-| `translate_csv_uk_en.py`        | One-off translation helper for `fixtures/confidential/`.         |
 | `update_auth_api_keys.py`       | Rotate API keys against a running instance.                      |
-| `test-api.sh`                   | Curl smoke checks against a running instance.                    |
+| `test-api.sh`                   | HTTPie smoke checks against a running instance.                    |
 | `espo_crm/`                     | Adapters / utilities for the EspoCRM integration.                |
 
 For interactive in-process exploration of the same corpus (no server,
-direct `AnalyzeService.analyze_hierarchical` calls, results displayed
+direct `AnalyzeService.analyze_bulk` calls, results displayed
 inline) see [`notebooks/analyze_corpus.ipynb`](../notebooks/analyze_corpus.ipynb). It uses
 {py:func}`qfa.api.composition.build_analyze_service` to assemble the
 domain object graph against the live LLM.
@@ -27,7 +25,7 @@ domain object graph against the live LLM.
 ## Regenerating `fixtures/analyze_corpus.yaml`
 
 `fixtures/analyze_corpus.yaml` is the trend-detection benchmark used by
-`POST /v1/analyze` with `mode=hierarchical`. Every record carries a known
+`POST /v1/analyze-bulk`. Every record carries a known
 `created` and a fraction of records sit on auto-selected "carrier"
 codes whose dates trace a designed temporal pattern (spike, emerging,
 declining, step, cross-code, rumour). The detector's job is to recover
@@ -177,10 +175,9 @@ but not the trend shape.
 ## Why not have Python write the prose too?
 
 Tried it. Templated text from Python produces a corpus that looks "real"
-to character-count metrics but trivially clusters because every record
-on the same code shares an n-gram backbone. The downstream BGE-M3
-embedder collapses near-duplicates and the trend-detector then sees
-phantom signal from the repetition rather than from the planted dates.
+to character-count metrics, but every record on the same code shares an
+n-gram backbone. The model then sees phantom signal from the repetition
+rather than from the planted dates.
 LLM-written prose gives genuinely independent sentences that vary across
 the same code — which is what every real-world corpus does and what the
 detector needs to handle.
@@ -199,11 +196,7 @@ use `notebooks/analyze_corpus.ipynb` instead.
 
 ### Prerequisites
 
-- A server reachable at `--base-url` (default `http://localhost:8000`)
-  with `mode=hierarchical` available — i.e. `EMBEDDING_MODEL_PATH`
-  set on the server side. Don't have the model locally? Run
-  `uv run python scripts/fetch_embedding_model.py` and paste the
-  printed `EMBEDDING_*` lines into the server's environment.
+- A server reachable at `--base-url` (default `http://localhost:8000`).
 - `AUTH_API_KEYS` set in the shell where you run the script (same
   JSON the server reads), or pass `--api-key` explicitly. The first
   key entry is used as the Bearer token.
@@ -216,7 +209,7 @@ uv run python scripts/stress_analyze.py --limit 50 --seed 42
 
 Fires one request with 50 records and prints a summary. The raw
 response lands in `.corpus_work/stress_<UTC-ts>.jsonl` — open it with
-`jq` or load it from a notebook to inspect `analysis`, `confidence`, and
+`jq` or load it from a notebook to inspect `analysis` and
 `coding_trends`. The judge scores are on the request's Langfuse trace.
 
 ### Stress test (parallel requests)
@@ -243,7 +236,7 @@ Two artefacts because the use cases have different shapes:
 
 - **Notebook** (`notebooks/analyze_corpus.ipynb`) — one analysis,
   fully inspected, interactive iteration, no HTTP. Direct call to
-  `AnalyzeService.analyze_hierarchical` via
+  `AnalyzeService.analyze_bulk` via
   {py:func}`qfa.api.composition.build_analyze_service`.
 - **Script** (this one) — many analyses, only aggregate metrics
   matter, parallel, exercises the real REST/auth/validation path.

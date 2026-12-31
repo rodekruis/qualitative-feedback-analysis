@@ -225,6 +225,17 @@ class UsageMetrics(BaseModel):
         description="Output token distribution including ``total``.",
     )
 
+    @classmethod
+    def zero(cls) -> "UsageMetrics":
+        """Metrics for a window without calls, also when called on a subclass."""
+        no_calls = DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0)
+        return UsageMetrics(
+            total_calls=0,
+            call_duration=no_calls,
+            input_tokens=no_calls,
+            output_tokens=no_calls,
+        )
+
     @field_serializer("total_cost_usd")
     def _serialize_total_cost(self, v: Decimal) -> float:
         return float(v)

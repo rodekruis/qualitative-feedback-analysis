@@ -1,20 +1,17 @@
-"""Tests for POST /v1/analyze-bulk — mode field validation and new response fields.
+"""Tests for the request and response contract of POST /v1/analyze-bulk.
 
-These tests are focused on the spec-117 additions (mode,
-uncertainty_explanation).  Pre-existing per-endpoint contract tests
-(request_id, feedback_record_count, error handling) live in
-test_routes.py::TestAnalyzeSuccess.
+The per-endpoint basics (request_id, feedback_record_count, error handling)
+live in test_routes.py::TestAnalyzeSuccess.
 """
 
 import pytest
 
 from qfa.domain.models import (
-    AnalysisResultModel,
     CommunityMeetingRecordModel,
     FeedbackRecordModel,
 )
 
-from .conftest import FAKE_API_KEY, FakeService
+from .conftest import FAKE_API_KEY
 
 
 def _auth_header(key=FAKE_API_KEY):
@@ -31,68 +28,23 @@ def _valid_body(**overrides):
     return body
 
 
-class TestModeField:
+class TestRemovedHierarchicalMode:
     @pytest.mark.asyncio
-    async def test_no_mode_field_defaults_to_single_pass_and_returns_200(self, client):
-        """Omitting ``mode`` defaults to ``single_pass`` and the request succeeds.
-
-        Backwards-compatibility guard: existing clients that do not send
-        ``mode`` must not break after this change.
-        """
+    @pytest.mark.parametrize("mode", ["single_pass", "hierarchical"])
+    async def test_mode_from_an_old_client_is_ignored(self, client, mode):
+        """A client that still sends ``mode`` gets the normal analysis, not a 422."""
         resp = await client.post(
             "/v1/analyze-bulk",
-            json=_valid_body(),
+            json=_valid_body(mode=mode),
             headers=_auth_header(),
         )
         assert resp.status_code == 200
-
-    @pytest.mark.asyncio
-    async def test_explicit_single_pass_mode_returns_200(self, client):
-        """Explicitly sending ``"mode": "single_pass"`` is valid and returns 200.
-
-        Confirms the only currently-supported mode is accepted without error.
-        """
-        resp = await client.post(
-            "/v1/analyze-bulk",
-            json=_valid_body(mode="single_pass"),
-            headers=_auth_header(),
-        )
-        assert resp.status_code == 200
-
-    @pytest.mark.asyncio
-    async def test_hierarchical_mode_returns_200(self, client):
-        """Sending ``"mode": "hierarchical"`` is valid and returns 200.
-
-        Why: #124 adds hierarchical as a supported mode; the route must
-        dispatch to ``analyze_hierarchical`` without a schema rejection.
-        """
-        resp = await client.post(
-            "/v1/analyze-bulk",
-            json=_valid_body(mode="hierarchical"),
-            headers=_auth_header(),
-        )
-        assert resp.status_code == 200
-
-    @pytest.mark.asyncio
-    async def test_unsupported_mode_returns_422(self, client):
-        """Sending an unsupported ``mode`` value must return 422.
-
-        Pydantic's ``Literal["single_pass", "hierarchical"]`` enforcement is
-        the gate; this confirms the schema is wired into FastAPI validation.
-        Only values outside the allowlist are rejected.
-        """
-        resp = await client.post(
-            "/v1/analyze-bulk",
-            json=_valid_body(mode="batch"),
-            headers=_auth_header(),
-        )
-        assert resp.status_code == 422
 
 
 class TestResponseShape:
     @pytest.mark.asyncio
-    async def test_single_pass_response_has_no_judge_fields(self, client):
-        """The single_pass judge runs after the response (#520): no score fields."""
+    async def test_response_has_no_judge_fields(self, client):
+        """The judge runs after the response (#520): no score fields."""
         resp = await client.post(
             "/v1/analyze-bulk",
             json=_valid_body(),
@@ -106,37 +58,10 @@ class TestResponseShape:
             "faithfulness",
             "coverage",
             "clarity",
+            "confidence",
+            "uncertainty_explanation",
         ):
             assert name not in data
-        assert data["uncertainty_explanation"] is None
-
-    @pytest.mark.asyncio
-    async def test_hierarchical_keeps_confidence_and_explanation(self, test_app):
-        """The hierarchical leaf judges still run in the request."""
-        import httpx
-
-        test_app.state.analyze_service = FakeService(
-            analyze_result=AnalysisResultModel(
-                result="Some analysis.",
-                confidence=0.8,
-                uncertainty_explanation="leaf scores aggregated",
-            )
-        )
-
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=test_app),
-            base_url="http://test",
-        ) as c:
-            resp = await c.post(
-                "/v1/analyze-bulk",
-                json=_valid_body(mode="hierarchical"),
-                headers=_auth_header(),
-            )
-
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["confidence"] == pytest.approx(0.8)
-        assert data["uncertainty_explanation"] == "leaf scores aggregated"
 
 
 class TestMixedRecordInputs:

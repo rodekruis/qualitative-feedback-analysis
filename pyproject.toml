@@ -44,10 +44,6 @@ dependencies = [
     "es-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl#sha256=e451a83d6df79b87e9eed0cb553f03e99e36a3bab18a7b79f0dcfd1fdf875e12",
     "xx-ent-wiki-sm @ https://github.com/explosion/spacy-models/releases/download/xx_ent_wiki_sm-3.8.0/xx_ent_wiki_sm-3.8.0-py3-none-any.whl#sha256=6f3c4b853852ea9e9d2dc76cc950dddb10a7e4c42d813308caefe6c5e8be2f0a",
     "langdetect>=1.0.9",
-    "hdbscan>=0.8.43",
-    "numpy>=2.4.4",
-    "onnxruntime>=1.26.0",
-    "tokenizers>=0.22.2",
     # Keep the instrumentations in the same release family as the Azure distro:
     # their shared semantic-conventions package pins the OpenTelemetry API.
     "azure-monitor-opentelemetry~=1.8.12",
@@ -113,7 +109,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
     "integration: requires a real Postgres instance (excluded by default)",
-    "e2e: end-to-end test with respx-mocked LiteLLM (excluded by default)",
+    "e2e: end-to-end test with a faked LLM (excluded by default)",
 ]
 addopts = "-m 'not integration and not e2e'"
 # Session-scoped loops so session-scoped async fixtures (pg_engine, app)
@@ -196,15 +192,14 @@ dev = [
     "aiosqlite~=0.20",
     "asgi-lifespan~=2.1",
     "azure-keyvault-secrets~=4.10",
-    "huggingface-hub>=1.10",
     "import-linter>=2.11",
     "ipykernel>=7.2.0",
     "matplotlib>=3.10.9",
+    "numpy>=2.4.4",
     "polars>=1.41.1",
     "pre-commit>=4.6.0",
     "pytest~=9.0",
     "pytest-asyncio>=1.3,<1.6",
-    "pytest-mock>=3.15.1,<3.18.0",
     "python-dotenv>=1.2",
     # pin ruff to minor version, so we don't get unexpected new rules upon update
     "ruff>=0.15,<0.18",
@@ -244,7 +239,7 @@ containers = [
 # The composition root spans two files: qfa.api.app owns infrastructure
 # wiring (DB engine, usage tracking, auth lookup, LiteLLM construction)
 # and qfa.api.composition owns the domain-object graph (orchestrator,
-# anonymizer, embedder). Both legitimately instantiate driven adapters
+# anonymizer). Both legitimately instantiate driven adapters
 # and inject them into the application service; this is the single
 # allowed exception to the api / adapters sibling rule.
 ignore_imports = [
@@ -254,7 +249,6 @@ ignore_imports = [
     "qfa.api.app -> qfa.adapters.usage_repository",
     "qfa.api.app -> qfa.adapters.env_auth",
     "qfa.api.app -> qfa.adapters.langfuse_events",
-    "qfa.api.composition -> qfa.adapters.embedding",
     "qfa.api.composition -> qfa.adapters.presidio_anonymizer",
     "qfa.api.composition -> qfa.adapters.evaluation",
     "qfa.api.composition -> qfa.adapters.kobo",
@@ -283,10 +277,6 @@ type = "forbidden"
 source_modules = [
     "qfa.services",
 ]
-# TODO: tenacity is still imported in qfa.services.orchestrator for retry
-# decoration. Once retry policy moves behind a port (or to a wrapper in
-# qfa.adapters), drop "tenacity" from allow_indirect_imports below and
-# add it to forbidden_modules above.
 forbidden_modules = [
     "openai",
     "litellm",
@@ -294,4 +284,5 @@ forbidden_modules = [
     "presidio_anonymizer",
     "fastapi",
     "starlette",
+    "tenacity",
 ]

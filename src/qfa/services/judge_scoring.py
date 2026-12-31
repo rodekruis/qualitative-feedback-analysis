@@ -1,7 +1,6 @@
 """Shared judge-scoring utilities for every use case that runs an LLM judge.
 
-Reused by :mod:`qfa.services.analyze` (single_pass and the hierarchical
-leaf judge), :mod:`qfa.services.summarize` (#351, #352, #354),
+Reused by :mod:`qfa.services.analyze`, :mod:`qfa.services.summarize` (#351, #352, #354),
 :mod:`qfa.services.coding` and :mod:`qfa.services.sensitivity`, so the
 judge-reply regexes and the live-scoring calls each live in one place
 rather than becoming a fifth copy per use case.

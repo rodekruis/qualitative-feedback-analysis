@@ -109,11 +109,10 @@ def test_build_request_body_sends_only_the_allowed_keys() -> None:
         }
     ]
 
-    body = build_request_body("Summarise", "single_pass", "English", records)
+    body = build_request_body("Summarise", "English", records)
 
     assert body == {
         "prompt": "Summarise",
-        "mode": "single_pass",
         "output_language": "English",
         "feedback_records": [
             {
@@ -180,7 +179,6 @@ def test_save_answers_writes_one_line_per_case(
                 "outcome": "ok",
                 "analysis": "## Food\nen-0001.",
                 "faithfulness": 0.9,
-                "uncertainty_explanation": "en-0002 is weakly grounded.",
             },
         ),
         _item_result("P03", {"outcome": "payload_too_large", "status": 413}),
@@ -194,7 +192,6 @@ def test_save_answers_writes_one_line_per_case(
         "outcome": "ok",
         "analysis": "## Food\nen-0001.",
         "faithfulness": 0.9,
-        "uncertainty_explanation": "en-0002 is weakly grounded.",
         "key": {"family": "needs", "required": ["food"]},
         "record_ids": ["en-0001", "en-0002"],
     }

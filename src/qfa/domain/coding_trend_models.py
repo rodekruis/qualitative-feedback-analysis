@@ -1,12 +1,7 @@
-"""Domain models for the coding-trend table used in hierarchical analysis.
+"""Domain models for the coding-trend table.
 
-These models are free of any import from :mod:`qfa.domain.models` so that
-``models.py`` can safely import :class:`CodingTrendTable` without creating
-a circular dependency. The chunk model (:class:`~qfa.domain.chunk_models.Chunk`),
-which DOES import :class:`~qfa.domain.models.FeedbackRecordModel`, lives in
-:mod:`qfa.domain.chunk_models` instead.
-
-All models are immutable (frozen) Pydantic models per ADR-001.
+Free of any import from :mod:`qfa.domain.models`, which imports
+:class:`CodingTrendTable`; the reverse import would be circular.
 """
 
 from typing import Literal
@@ -15,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 #: Supported granularities for the coding-trend table's period bucketing.
 #:
-#: Lives in :mod:`qfa.domain.clustering_models` (rather than alongside
+#: Lives in :mod:`qfa.domain.coding_trend_models` (rather than alongside
 #: the bucketing logic in :mod:`qfa.services.coding_trends`) so that
 #: settings and request models — which sit outside ``qfa.services`` —
 #: can reference the type without creating a layering loop.
@@ -43,9 +38,8 @@ class CodingTrendCell(BaseModel):
 class CodingTrendTable(BaseModel):
     """Deterministic, non-LLM count of codes over time periods.
 
-    Built from feedback-record metadata; fed into the reduce prompt as a
-    faithfulness anchor. When metadata is absent the table is omitted
-    (``None`` at call sites), and reduce degrades to text-only synthesis.
+    Built from feedback-record metadata. When metadata is absent the table is
+    omitted (``None`` at call sites).
     """
 
     model_config = ConfigDict(frozen=True)

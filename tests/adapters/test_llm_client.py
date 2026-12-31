@@ -388,8 +388,7 @@ class TestLiteLLMClientLangfuseSpan:
     async def test_judge_call_role_does_not_leak_to_the_next_call(self):
         """The role resets between two calls sharing one call_scope.
 
-        Exactly the map-then-judge sequence hierarchical analysis runs per
-        chunk.
+        Exactly the generate-then-judge sequence every judged use case runs.
         """
         from uuid import uuid4
 

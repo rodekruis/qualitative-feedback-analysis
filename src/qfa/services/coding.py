@@ -334,7 +334,7 @@ class CodingService:
             idx for idx in dict.fromkeys(selected_indices) if 0 <= idx < len(options)
         ]
         # One semaphore per request bounds every judge call across all
-        # selected paths, as analyze_hierarchical does for its fan-out.
+        # selected paths.
         # Per request, not per service: an instance-level semaphore binds to
         # the first event loop that touches it and would serialise unrelated
         # concurrent requests against each other.

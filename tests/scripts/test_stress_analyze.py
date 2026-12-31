@@ -94,13 +94,12 @@ class TestBuildRequest:
     """Shaping the ``/v1/analyze`` request body."""
 
     def test_default_body_contains_required_fields(self) -> None:
-        """Records, prompt, mode are always present."""
+        """Records and prompt are always present."""
         body = stress_analyze.build_request(
             [{"id": "x", "text": "y", "metadata": {}}],
             prompt="why?",
         )
-        assert set(body) == {"feedback_records", "prompt", "mode"}
-        assert body["mode"] == "hierarchical"
+        assert set(body) == {"feedback_records", "prompt"}
         # f0d937e made anonymisation always-on and dropped the request
         # toggle; the server silently ignores the key, so sending it
         # would only imply a control the API no longer offers.

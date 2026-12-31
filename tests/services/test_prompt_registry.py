@@ -1,6 +1,6 @@
 """``SYSTEM_PROMPTS`` matches the text every real flow actually sends (review on #405).
 
-Each of the 11 flows is driven once, over a fake LLM, with a
+Each flow is driven once, over a fake LLM, with a
 ``prompt_versions`` map covering every name in ``SYSTEM_PROMPTS`` — so every
 call records a ``PromptRef``. For each recorded call, the system message
 sent is checked against the registry entry for that name. Without this,
@@ -42,16 +42,15 @@ from qfa.domain.models import (
 )
 from qfa.domain.sensitivity_types import SensitivityType
 from qfa.services.analyze import AnalyzeService
+from qfa.services.background_judge import BackgroundJudgeRunner
 from qfa.services.coding import CodingService
 from qfa.services.coding_classifier import CodingResponse
 from qfa.services.llm_call_executor import LLMCallExecutor
 from qfa.services.prompt_registry import SYSTEM_PROMPTS
 from qfa.services.sensitivity import SensitivityService
 from qfa.services.summarize import SummarizeService
-from qfa.settings import AnalyzeSettings, OrchestratorSettings
+from qfa.settings import OrchestratorSettings
 
-from .test_analyze_hierarchical import FakeEmbeddingPort, RecordingAnonymizer, _records
-from .test_analyze_hierarchical import RecordingLLM as _HierarchicalLLM
 from .test_summarize import FakeAnonymizer, FakeLLMPort
 
 TENANT_ID = "tenant-42"
@@ -109,19 +108,19 @@ def _llm_response(structured):
 
 
 async def _single_pass_calls() -> list[tuple[PromptRef | None, str]]:
-    """Drive ``analyze_bulk`` (single_pass): tags ``analyze-single-pass-system``/``analyze-judge``."""
+    """Drive ``analyze_bulk``: tags ``analyze-single-pass-system``/``analyze-judge``."""
     fake_llm = FakeLLMPort(
         responses=[
             _llm_response("analysis text"),
             _llm_response(_analyze_judge_text()),
         ]
     )
+    judges = BackgroundJudgeRunner()
     service = AnalyzeService(
         executor=_executor(fake_llm, FakeAnonymizer()),
         llm=fake_llm,
         anonymizer=FakeAnonymizer(),
-        settings=OrchestratorSettings(),
-        max_total_tokens=MAX_TOKENS,
+        background_judges=judges,
         prompt_versions=_PROMPT_VERSIONS,
     )
     request = AnalysisRequestModel(
@@ -129,38 +128,9 @@ async def _single_pass_calls() -> list[tuple[PromptRef | None, str]]:
     )
 
     await service.analyze_bulk(request, _future_deadline())
+    await judges.drain()
 
     return [(call["prompt"], call["system_message"]) for call in fake_llm.calls]
-
-
-async def _hierarchical_calls() -> list[tuple[PromptRef | None, str]]:
-    """Drive ``analyze_hierarchical``: tags the map/reduce/judge names."""
-    llm = _HierarchicalLLM()
-    executor = _executor(llm, RecordingAnonymizer())
-    service = AnalyzeService(
-        executor=executor,
-        llm=llm,
-        anonymizer=RecordingAnonymizer(),
-        embedder=FakeEmbeddingPort(),
-        settings=OrchestratorSettings(),
-        analyze_settings=AnalyzeSettings(min_cluster_size=2),
-        max_total_tokens=MAX_TOKENS,
-        prompt_versions=_PROMPT_VERSIONS,
-    )
-    water = _records(4, "water access was limited " * 5, "w")
-    health = _records(4, "health clinic medicine " * 5, "h")
-    request = AnalysisRequestModel(
-        feedback_records=water + health, prompt="trends?", tenant_id=TENANT_ID
-    )
-
-    await service.analyze_hierarchical(request, _future_deadline(120), anonymize=True)
-
-    return [
-        (prompt, system_message)
-        for prompt, (system_message, _user_message, _response_model) in zip(
-            llm.prompt_calls, llm.calls, strict=True
-        )
-    ]
 
 
 async def _summarize_bulk_calls() -> list[tuple[PromptRef | None, str]]:
@@ -322,7 +292,6 @@ async def test_every_flow_sends_the_text_the_registry_holds():
     """
     calls = [
         *await _single_pass_calls(),
-        *await _hierarchical_calls(),
         *await _summarize_bulk_calls(),
         *await _summarize_calls(),
         *await _summarize_community_meeting_calls(),

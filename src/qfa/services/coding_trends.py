@@ -2,8 +2,7 @@
 
 Counts coding labels over time periods, assembled from feedback-record
 metadata. Best-effort: when ``created`` is absent or unparseable the
-table is omitted (``None``) and the reduce step degrades to text-only
-synthesis. No LLM, no port — pure ``services`` logic.
+table is omitted (``None``). No LLM, no port — pure ``services`` logic.
 
 The period granularity is configurable (``day`` / ``week`` / ``month``)
 so a one-month corpus can still show meaningful trend buckets. ``week``
@@ -18,7 +17,7 @@ from collections import Counter
 from collections.abc import Sequence
 from datetime import date
 
-from qfa.domain.clustering_models import (
+from qfa.domain.coding_trend_models import (
     CodingTrendCell,
     CodingTrendTable,
     TrendPeriod,
@@ -32,7 +31,6 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "TrendPeriod",
     "build_coding_trend_table",
-    "render_coding_trend_table",
 ]
 
 
@@ -181,19 +179,3 @@ def build_coding_trend_table(
         for (code, bucket), count in sorted(counter.items())
     )
     return CodingTrendTable(periods=tuple(sorted(periods)), cells=cells)
-
-
-def render_coding_trend_table(table: CodingTrendTable) -> str:
-    """Render the table as a compact text grid for the reduce prompt.
-
-    Rows are codes, columns are periods, cells are integer counts. This
-    is the faithfulness anchor the synthesis prompt cites.
-    """
-    codes = sorted({cell.code for cell in table.cells})
-    lookup = {(cell.code, cell.period): cell.count for cell in table.cells}
-    header = "code," + ",".join(table.periods)
-    lines = [header]
-    for code in codes:
-        row = [code] + [str(lookup.get((code, p), 0)) for p in table.periods]
-        lines.append(",".join(row))
-    return "\n".join(lines)

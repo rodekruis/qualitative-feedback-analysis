@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Obsolete. #563 removed the hierarchical analysis mode, and this decision with it.
 
 ## Context
 

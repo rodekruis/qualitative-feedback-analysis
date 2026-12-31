@@ -239,9 +239,7 @@ def build_single_pass_system_message(
 
     The one builder both the ``analyze_bulk`` call site and
     :data:`~qfa.services.prompt_registry.SYSTEM_PROMPTS` use, so the two
-    cannot drift apart the way two copies of the same literal would
-    (mirrors :func:`~qfa.services.hierarchical_prompts.build_map_system_message`
-    for the hierarchical path).
+    cannot drift apart the way two copies of the same literal would.
     """
     return (
         f"{ANALYZE_SYSTEM_PROMPT}\n\n"

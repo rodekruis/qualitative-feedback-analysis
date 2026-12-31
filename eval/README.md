@@ -397,7 +397,6 @@ always describes one consistent snapshot of the pool. Each case is:
   "input": {
     "prompt_id": "P02",
     "prompt": "Identify the types of unmet needs, grouped by frequency",
-    "mode": "single_pass",
     "output_language": "English",
     "record_ids": ["en-0108", "en-0037", "..."]
   },
@@ -502,7 +501,7 @@ answer cites (`analyze_scorers.py`):
 | Score | Value | Recorded when |
 | --- | --- | --- |
 | `outcome` | `ok`, `payload_too_large`, `content_filtered` or `error`. | Always. |
-| `quality_score`, `faithfulness`, `coverage`, `clarity` | As the service's judge sent them to the request's Langfuse trace. The judge runs after the response, so the harness waits up to 120 seconds for them. A failed judge shows as a missing score. | The outcome is `ok`, the mode is `single_pass`, and the score reached the trace. |
+| `quality_score`, `faithfulness`, `coverage`, `clarity` | As the service's judge sent them to the request's Langfuse trace. The judge runs after the response, so the harness waits up to 120 seconds for them. A failed judge shows as a missing score. | The outcome is `ok` and the score reached the trace. |
 | `item_recall` | The share of required items found. An item is found when the sections carrying its label hold at least half of its records. | The key has `required`. |
 | `citation_precision` | Of the ids in the sections with a required label, the share that carries that label. | A section has a required label. |
 | `group_recall::<group>` | The share of the group's records that the answer cites anywhere. | The key holds the group. |

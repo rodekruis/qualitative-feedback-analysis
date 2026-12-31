@@ -13,7 +13,7 @@ from a wheel.
 | Loaded with | `importlib.resources` | `pathlib.Path` relative to the test file |
 | Ships in the wheel | Yes | No |
 | Read by | production code (`qfa.*`) | tests and `scripts/` helpers only |
-| Examples | `model_prices.yaml`, `coding_framework.json` | `analyze_corpus.yaml` (2.9 MB), `large_corpus.yaml` |
+| Examples | `model_prices.yaml`, `coding_framework.json` | `analyze_corpus.yaml` (2.9 MB) |
 
 ## Runtime resources
 

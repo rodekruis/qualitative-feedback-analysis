@@ -41,7 +41,7 @@ The codebase has many folders. As a beginner, you only need these:
 - `infra/`: the Terraform files that manage the Azure infrastructure, such
   as the App Service and the model name for each deployed environment.
 - `scripts/`: helper scripts a developer runs by hand, such as one that
-  fetches an embedding model.
+  sends test traffic to the API.
 
 ## Add a new endpoint
 

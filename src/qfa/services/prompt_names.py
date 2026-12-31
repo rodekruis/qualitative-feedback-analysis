@@ -14,8 +14,6 @@ from collections.abc import Mapping
 from qfa.domain.models import PromptRef
 
 ANALYZE_SINGLE_PASS_SYSTEM = "analyze-single-pass-system"  # noqa: S105 (not a password)
-ANALYZE_HIERARCHICAL_MAP_SYSTEM = "analyze-hierarchical-map-system"
-ANALYZE_HIERARCHICAL_REDUCE_SYSTEM = "analyze-hierarchical-reduce-system"
 ANALYZE_JUDGE = "analyze-judge"
 SUMMARIZE_AGGREGATE_SYSTEM = "summarize-aggregate-system"
 SUMMARIZE_SINGLE_SYSTEM = "summarize-single-system"

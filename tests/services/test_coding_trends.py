@@ -1,17 +1,11 @@
 """Tests for the deterministic coding-trend table.
 
-Why: the table is the non-LLM faithfulness anchor in the reduce prompt —
-its counts must be exact and reproducible, and it must degrade to
-``None`` (not error) when metadata is missing, per the best-effort
-decision in the design spec.
+Why: the counts must be exact and reproducible, and the table must degrade
+to ``None`` (not error) when metadata is missing.
 """
 
-from qfa.domain.clustering_models import CodingTrendCell, CodingTrendTable
 from qfa.domain.models import FeedbackRecordMetadataModel, FeedbackRecordModel
-from qfa.services.coding_trends import (
-    build_coding_trend_table,
-    render_coding_trend_table,
-)
+from qfa.services.coding_trends import build_coding_trend_table
 
 
 def _record(rec_id: str, created: str, codes: str) -> FeedbackRecordModel:
@@ -130,22 +124,3 @@ def test_records_without_codes_are_skipped_not_errored() -> None:
     assert table is not None
     counts = {(c.code, c.period): c.count for c in table.cells}
     assert counts == {("Water", "2024-01"): 1}
-
-
-def test_render_produces_code_by_period_grid() -> None:
-    """Rendering yields a CSV-like grid with zero-filled missing cells.
-
-    Why: the reduce prompt embeds this verbatim; a stable, fully-filled
-    grid lets the LLM (and a human reviewer) read counts unambiguously.
-    """
-    table = CodingTrendTable(
-        periods=("2024-01", "2024-02"),
-        cells=(
-            CodingTrendCell(code="Water", period="2024-01", count=2),
-            CodingTrendCell(code="Health", period="2024-02", count=1),
-        ),
-    )
-    rendered = render_coding_trend_table(table)
-    assert rendered.splitlines()[0] == "code,2024-01,2024-02"
-    assert "Water,2,0" in rendered
-    assert "Health,0,1" in rendered

@@ -132,8 +132,8 @@ class _PlaceholderSpace:
     """Reverse index (entity_type, original) -> placeholder.
 
     Not an optimisation: dedup by linear scan of ``mapping`` is
-    O(entities²) over a request-wide namespace, and hierarchical analyse
-    batches thousands of records.
+    O(entities²) over a request-wide namespace, and bulk requests
+    batch thousands of records.
     """
 
     _next_index: int = 0

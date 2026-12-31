@@ -230,7 +230,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
 <section aria-labelledby="trace-h">
   <div class="eyebrow">One request, opened</div>
   <h2 id="trace-h">What a trace looks like</h2>
-  <p class="prose">Below is a simplified picture of one trace. It is an analysis of a large set of feedback, so QFA splits the work. The model first reads three parts, then combines them, and then a judge model checks the result. All values are invented.</p>
+  <p class="prose">Below is a simplified picture of one trace. The model first writes the analysis, and then a judge model checks the result. All values are invented.</p>
 
   <div class="mock" aria-label="Example trace screen with invented values">
     <div class="mock-bar">
@@ -242,9 +242,6 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
     <div class="mock-body">
       <div class="waterfall">
         <div class="obs head"><span>Observation</span><span>Time</span><span>Cost</span></div>
-        <div class="obs"><span class="name">analyze</span><span>7.1 s</span><span>$0.011</span></div>
-        <div class="obs"><span class="name">analyze</span><span>8.2 s</span><span>$0.012</span></div>
-        <div class="obs"><span class="name">analyze</span><span>6.5 s</span><span>$0.010</span></div>
         <div class="obs sel"><span class="name">analyze</span><span>9.6 s</span><span>$0.027</span></div>
         <div class="obs"><span class="name">analyze:judge</span><span>4.8 s</span><span>$0.006</span></div>
       </div>
@@ -252,7 +249,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
         <h3>analyze · generation</h3>
         <dl class="kv">
           <dt>Model</dt><dd>gpt-4o</dd>
-          <dt>Prompt</dt><dd>analyze-hierarchical-reduce-system v3</dd>
+          <dt>Prompt</dt><dd>analyze-single-pass-system v3</dd>
           <dt>Tokens</dt><dd>6,412 in · 1,108 out</dd>
           <dt>Cost</dt><dd>$0.027</dd>
           <dt>Latency</dt><dd>9.6 s</dd>
@@ -269,7 +266,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 0.85re
       </div>
     </div>
   </div>
-  <p class="caption">The selected call is the one that combines the three parts. A name that ends in <code>:judge</code> is the quality check. A name that ends in <code>:token_limit_exceeded</code> is a request that was too large: it has the level ERROR and the estimated and maximum number of tokens in its metadata. A name that ends in <code>:validation_error</code> is a request with fields that are not correct (error 422): its metadata has the name and the error type of each field, but never the value.</p>
+  <p class="caption">The selected call is the one that writes the analysis. A name that ends in <code>:judge</code> is the quality check. A name that ends in <code>:token_limit_exceeded</code> is a request that was too large: it has the level ERROR and the estimated and maximum number of tokens in its metadata. A name that ends in <code>:validation_error</code> is a request with fields that are not correct (error 422): its metadata has the name and the error type of each field, but never the value.</p>
 </section>
 
 <section aria-labelledby="where-h">

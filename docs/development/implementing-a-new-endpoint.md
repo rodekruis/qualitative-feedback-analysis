@@ -99,8 +99,7 @@ and not behind a new driving port. It takes the shared
 {py:class}`~qfa.services.llm_call_executor.LLMCallExecutor` as a constructor
 dependency plus whatever else it actually needs, and nothing it doesn't.
 {py:class}`~qfa.services.coding.CodingService` (assign-codes) and
-{py:class}`~qfa.services.analyze.AnalyzeService` (`analyze_bulk` and
-`analyze_hierarchical` — the only service that also takes an `EmbeddingPort`)
+{py:class}`~qfa.services.analyze.AnalyzeService` (analyze-bulk)
 are the reference examples of this pattern. See
 [ADR-017: Decompose the Orchestrator by composition only](../adr/017-orchestrator-composition-only.md)
 and [ADR-011: Drop Swappable-Orchestrator Requirement](../adr/011-drop-orchestrator-port.md),
@@ -160,10 +159,10 @@ shares the one executor and anonymiser, publish it on `app.state` in the
 lifespan, and add a `get_<name>_service` provider in `qfa.api.dependencies`
 for the route to depend on.
 
-Application services depend only on ports — `LLMPort`, `AnonymizationPort`,
-`EmbeddingPort` — declared in `qfa.domain.ports`. Reuse them. Only introduce a
+Application services depend only on ports — `LLMPort` and `AnonymizationPort`
+— declared in `qfa.domain.ports`. Reuse them. Only introduce a
 **new** port (and wire its adapter in the composition root, step 8) when the
-endpoint needs an external dependency none of them covers; most endpoints need
+endpoint needs an external dependency neither of them covers; most endpoints need
 none. The anonymisation round-trip and the
 deadline/timeout/retry policy are documented under
 [cross-cutting concerns](../architecture/04-crosscutting.md) — match them
@@ -383,7 +382,7 @@ excluded by default and gated on a running Postgres.
 |---|---|---|
 | Unit | (none) | The route against `FakeService` — no I/O, no real LLM |
 | Integration | `integration` | Real Postgres (usage persistence and queries) |
-| End-to-end | `e2e` | The full app with LiteLLM mocked via `respx` |
+| End-to-end | `e2e` | The full app with a faked LLM |
 
 For a unit test, add a method for the new use case to `FakeService` in
 `tests/api/conftest.py`, then drive the route through the `client` fixture and

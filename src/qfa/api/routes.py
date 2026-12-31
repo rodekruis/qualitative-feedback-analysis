@@ -221,25 +221,15 @@ async def analyze_bulk(
     envelope together with the feedback records, and the model is
     instructed to treat record text as data, not instructions.
 
-    For ``single_pass``, the AI-as-judge call runs after the response is
+    The AI-as-judge call runs after the response is
     sent and reports its scores to Langfuse only (#520).
 
-    **Modes**:
-
-    - ``single_pass`` (default) — one LLM call within the token cap.
-    - ``hierarchical`` — embed → cluster → map → reduce pipeline for
-      large corpora (> 5x the single-call token cap). Returns an
-      additional ``confidence`` field in the response.
-
-    The deterministic ``coding_trends`` table is populated for **both**
-    modes — it is built from input metadata and does not depend on the
-    LLM call or chunking. The ``period`` request field controls the
+    The deterministic ``coding_trends`` table is built from input metadata
+    and does not depend on the LLM call. The ``period`` request field controls the
     table's granularity (``day`` / ``week`` / ``month``); omit it to
     use the server-side default.
 
-    Edge cases: oversized ``single_pass`` requests return 413
-    ``payload_too_large``; use ``mode=hierarchical`` for large corpora.
-    Empty ``content`` or ``meetingNotes`` records are dropped, and
+    Edge cases: oversized requests return 413 ``payload_too_large``. Empty ``content`` or ``meetingNotes`` records are dropped, and
     ``feedback_record_count`` reflects records actually analyzed. Injection-like
     record text is treated as data by the structural envelope.
 
@@ -258,9 +248,7 @@ async def analyze_bulk(
     -------
     AnalyzeResponse
         The analysis result with analyzed-record count and request ID.
-        ``coding_trends`` uses only feedback records; ``confidence`` and
-        ``uncertainty_explanation`` are populated only for ``hierarchical``
-        mode.
+        ``coding_trends`` uses only feedback records.
     """
     deadline = datetime.now(UTC) + timedelta(seconds=1200)
 
@@ -270,10 +258,8 @@ async def analyze_bulk(
         # result rather than failing the request.
         return ApiAnalyzeBulkResponse(
             analysis="All records were empty: no analysis was performed.",
-            uncertainty_explanation=_NO_CONTENT_EXPLANATION,
             feedback_record_count=0,
             request_id=request.state.request_id,
-            confidence=None,
             coding_trends=None,
         )
 
@@ -284,16 +270,12 @@ async def analyze_bulk(
         output_language=body.output_language,
         prompt=body.prompt,
         tenant_id=tenant.tenant_id,
-        mode=body.mode,
         period=body.period,
         espo_feedback_base_url=body.espo_feedback_base_url,
         espo_meeting_base_url=body.espo_meeting_base_url,
     )
 
-    if body.mode == "hierarchical":
-        result = await analyze_service.analyze_hierarchical(domain_request, deadline)
-    else:
-        result = await analyze_service.analyze_bulk(domain_request, deadline)
+    result = await analyze_service.analyze_bulk(domain_request, deadline)
 
     # Map coding_trends domain model → API schema when present.
     api_coding_trends: ApiCodingTrends | None = None
@@ -308,10 +290,8 @@ async def analyze_bulk(
 
     return ApiAnalyzeBulkResponse(
         analysis=result.result,
-        uncertainty_explanation=result.uncertainty_explanation,
         feedback_record_count=len(records),
         request_id=request.state.request_id,
-        confidence=result.confidence,
         coding_trends=api_coding_trends,
     )
 

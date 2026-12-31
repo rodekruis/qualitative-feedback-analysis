@@ -87,15 +87,3 @@ def test_spacy_model_can_be_locked_without_network_or_cache(tmp_path: Path) -> N
     assert requirement.url is not None
     _, fragment = urldefrag(requirement.url)
     assert fragment == package["wheels"][0]["hash"].replace(":", "=")
-
-
-def test_model_download_uses_runtime_security_floors() -> None:
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    constraints = {
-        req.name: str(req)
-        for req in map(Requirement, project["tool"]["uv"]["constraint-dependencies"])
-    }
-    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-
-    for package in ("certifi", "filelock"):
-        assert f'--with "{constraints[package]}"' in dockerfile

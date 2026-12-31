@@ -84,8 +84,8 @@ current_call_role: ContextVar[str] = ContextVar(
 
 Read by ``LiteLLMClient`` to name/tag its Langfuse span -- a dimension
 ``current_call_context`` cannot carry, since one ``call_scope`` (one
-orchestrator operation) makes calls of *both* roles (e.g. hierarchical
-analyze's map/reduce generation calls and its leaf-judge calls). Not read
+orchestrator operation) makes calls of *both* roles (e.g. the
+assign-codes pick and its per-level judge calls). Not read
 by ``TrackingLLMAdapter``: ``LLMCallRecord`` has no such column, so this
 role is currently a Langfuse-only, not a Postgres-usage, dimension.
 """

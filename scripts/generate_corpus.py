@@ -1,7 +1,7 @@
 r"""Generate the COVID-19 trend-detection benchmark corpus.
 
 Helper script (run manually, not in CI). The output is a labelled benchmark
-for ``POST /v1/analyze`` with ``mode=hierarchical``: every record carries a
+for ``POST /v1/analyze``: every record carries a
 known ``created`` and a fraction of records sit on auto-selected
 "carrier" codes whose dates trace a designed temporal pattern (spike,
 emerging, declining, step, cross-code, rumour).
@@ -112,9 +112,6 @@ STEP_HIGH_OVER_LOW = 5.0
 RUMOUR_CLUSTER_DAYS = 2
 RUMOUR_OFFSET_FROM_EDGE_DAYS = 60
 
-# Cross-code: how many sibling leaf codes to spread the pattern across.
-CROSS_CODE_N_SIBLINGS = 3
-
 
 # --- Code-selection thresholds ------------------------------------------------
 
@@ -137,14 +134,7 @@ class CarrierThresholds:
     rumour_range: tuple[int, int] = (3, 12)
 
 
-# Module-level defaults preserved as constants so the existing top-comment
-# builder (which prints e.g. "tight 2-day cluster") can read the rumour range
-# without threading a thresholds object through every helper.
 DEFAULT_THRESHOLDS = CarrierThresholds()
-MIN_CARRIER_RECORDS = DEFAULT_THRESHOLDS.min_carrier
-MIN_SPIKE_RECORDS = DEFAULT_THRESHOLDS.min_spike
-MIN_CROSS_CODE_PER_SIBLING = DEFAULT_THRESHOLDS.min_cross_code_per_sibling
-RUMOUR_RECORDS_RANGE = DEFAULT_THRESHOLDS.rumour_range
 
 
 # --- Density functions --------------------------------------------------------
