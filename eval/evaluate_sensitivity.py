@@ -19,6 +19,7 @@ from _common import (
     with_score_metadata,
 )
 from sensitivity_type_analysis import (
+    label_to_bool,
     sensitivity_type_fp_share_evaluator,
     sensitivity_type_item_evaluator,
 )
@@ -58,21 +59,6 @@ def _parse_args() -> argparse.Namespace:
     )
 
     return parser.parse_args()
-
-
-def _label_to_bool(label: object) -> bool:
-    """Convert the human Langfuse label to a boolean."""
-    if not isinstance(label, str):
-        raise ValueError(f"Expected string label, got {label!r}")
-
-    normalized = label.strip().lower()
-
-    if normalized == "sensitive":
-        return True
-    if normalized == "not sensitive":
-        return False
-
-    raise ValueError(f"Unknown expected label: {label!r}")
 
 
 def _make_detect_sensitive(
@@ -123,7 +109,7 @@ def correctness_evaluator(
     **kwargs: Any,
 ) -> Evaluation:
     """Score whether the binary prediction matches the human label."""
-    expected = _label_to_bool(expected_output)
+    expected = label_to_bool(expected_output)
     predicted = bool(output["is_sensitive"])
 
     return Evaluation(
@@ -143,7 +129,7 @@ def classification_case_evaluator(
     **kwargs: Any,
 ) -> Evaluation:
     """Record TP, TN, FP or FN for easy filtering in Langfuse."""
-    expected = _label_to_bool(expected_output)
+    expected = label_to_bool(expected_output)
     predicted = bool(output["is_sensitive"])
 
     if expected and predicted:
@@ -184,7 +170,7 @@ def _get_predictions(item_results: Any) -> list[tuple[bool, bool, dict[str, Any]
         if not isinstance(output, dict) or "is_sensitive" not in output:
             continue
 
-        expected = _label_to_bool(result.item.expected_output)
+        expected = label_to_bool(result.item.expected_output)
         predicted = bool(output["is_sensitive"])
 
         predictions.append((expected, predicted, output))

@@ -6,7 +6,6 @@ flow isn't interleaved with usage-stat marshalling.
 """
 
 from datetime import UTC, datetime
-from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -23,7 +22,6 @@ from qfa.api.schemas_usage import (
 from qfa.domain.models import TenantApiKey
 from qfa.domain.ports import UsageRepositoryPort
 from qfa.domain.usage_models import (
-    DistributionStats,
     OperationUsageStats,
     TenantUsageStats,
     UsageMetrics,
@@ -49,18 +47,6 @@ _TO_DESCRIPTION = (
 _TIME_FILTER_EXAMPLES = ["2026-04-01T00:00:00Z", "2026-04-15T12:30:00+02:00"]
 
 
-def _zero_usage_metrics() -> UsageMetrics:
-    """Build a zero ``UsageMetrics`` (no calls in window) used as a fallback."""
-    return UsageMetrics(
-        total_calls=0,
-        failed_calls=0,
-        total_cost_usd=Decimal("0"),
-        call_duration=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        input_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        output_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-    )
-
-
 def _zero_usage_stats(tenant_id: str | None) -> TenantUsageStats:
     """Build a domain ``TenantUsageStats`` representing an empty time window.
 
@@ -70,15 +56,10 @@ def _zero_usage_stats(tenant_id: str | None) -> TenantUsageStats:
     empty ``operations`` tuple — matching the wire shape clients see in
     any other empty-window case.
     """
-    zero = _zero_usage_metrics()
+    zero = UsageMetrics.zero()
     return TenantUsageStats(
         tenant_id=tenant_id,
-        total_calls=0,
-        failed_calls=0,
-        total_cost_usd=Decimal("0"),
-        call_duration=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        input_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        output_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
+        **dict(zero),
         llm_call_stats=zero,
         operations=(),
     )
@@ -91,15 +72,10 @@ def _zero_operation_usage_stats() -> OperationUsageStats:
     when no rows matched the time filter. ``operation`` is ``None`` (the
     grand-total sentinel); ``tenants`` is empty.
     """
-    zero = _zero_usage_metrics()
+    zero = UsageMetrics.zero()
     return OperationUsageStats(
         operation=None,
-        total_calls=0,
-        failed_calls=0,
-        total_cost_usd=Decimal("0"),
-        call_duration=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        input_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        output_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
+        **dict(zero),
         llm_call_stats=zero,
         tenants=(),
     )

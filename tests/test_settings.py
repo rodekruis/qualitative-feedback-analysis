@@ -193,29 +193,9 @@ class TestJudgeLLMSettings:
 
 class TestOrchestratorSettings:
     def test_reads_from_orchestrator_prefixed_env_vars(self, monkeypatch):
-        monkeypatch.setenv("ORCHESTRATOR_RETRY_BASE_SECONDS", "2.0")
+        monkeypatch.setenv("ORCHESTRATOR_CHARS_PER_TOKEN", "3")
         settings = OrchestratorSettings()
-        assert settings.retry_base_seconds == 2.0
-
-    def test_default_metadata_fields(self):
-        settings = OrchestratorSettings()
-        assert settings.metadata_fields_to_include == []
-
-    def test_default_retry_base_seconds(self):
-        settings = OrchestratorSettings()
-        assert settings.retry_base_seconds == 1.0
-
-    def test_default_retry_multiplier(self):
-        settings = OrchestratorSettings()
-        assert settings.retry_multiplier == 2.0
-
-    def test_default_retry_jitter_factor(self):
-        settings = OrchestratorSettings()
-        assert settings.retry_jitter_factor == 0.5
-
-    def test_default_retry_cap_seconds(self):
-        settings = OrchestratorSettings()
-        assert settings.retry_cap_seconds == 10.0
+        assert settings.chars_per_token == 3
 
     def test_default_chars_per_token(self):
         settings = OrchestratorSettings()

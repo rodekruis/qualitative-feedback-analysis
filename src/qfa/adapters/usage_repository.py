@@ -449,18 +449,6 @@ class SqlAlchemyUsageRepository(UsageRepositoryPort):
             output_tokens=cls._parse_distribution(row, "output_tokens"),
         )
 
-    @classmethod
-    def _zero_usage_metrics(cls) -> UsageMetrics:
-        """Zero ``UsageMetrics`` used as the fallback for missing roll-up rows."""
-        return UsageMetrics(
-            total_calls=0,
-            failed_calls=0,
-            total_cost_usd=Decimal("0"),
-            call_duration=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-            input_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-            output_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        )
-
     # ------------------------------------------------------------------
     # Pivot (single function for both axes)
     # ------------------------------------------------------------------
@@ -522,7 +510,7 @@ class SqlAlchemyUsageRepository(UsageRepositoryPort):
         ``total_cost_usd`` desc, with ties broken by the child
         discriminator asc.
         """
-        zero = cls._zero_usage_metrics
+        zero = UsageMetrics.zero
 
         if top_axis == "tenant":
             rollup_key: _StatsKey = (top_value, None)

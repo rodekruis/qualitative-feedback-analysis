@@ -6,7 +6,7 @@ from typing import Any
 from langfuse import Evaluation
 
 
-def _label_to_bool(label: object) -> bool:
+def label_to_bool(label: object) -> bool:
     """Convert a human sensitivity label to a boolean."""
     if not isinstance(label, str):
         raise ValueError(f"Expected string label, got {label!r}")
@@ -41,7 +41,7 @@ def sensitivity_type_item_evaluator(
     if not predicted:
         return []
 
-    expected = _label_to_bool(expected_output)
+    expected = label_to_bool(expected_output)
 
     # Count a sensitivity type at most once per feedback record.
     sensitivity_types = sorted(set(output.get("sensitivity_types", [])))

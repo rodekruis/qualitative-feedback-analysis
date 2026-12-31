@@ -383,7 +383,7 @@ excluded by default and gated on a running Postgres.
 |---|---|---|
 | Unit | (none) | The route against `FakeService` — no I/O, no real LLM |
 | Integration | `integration` | Real Postgres (usage persistence and queries) |
-| End-to-end | `e2e` | The full app with LiteLLM mocked via `respx` |
+| End-to-end | `e2e` | The full app with a faked LLM |
 
 For a unit test, add a method for the new use case to `FakeService` in
 `tests/api/conftest.py`, then drive the route through the `client` fixture and

@@ -11,9 +11,8 @@ people ask about most: regenerating the `analyze_corpus.yaml` fixture.
 | `generate_corpus.py`            | Build / regenerate `fixtures/analyze_corpus.yaml` (see below).   |
 | `generate_corpus.prompt.md`     | LLM prompt that fills in `text` during corpus generation.        |
 | `stress_analyze.py`             | Drive `POST /v1/analyze` with a seeded corpus sample, single-call or in parallel (see below). |
-| `translate_csv_uk_en.py`        | One-off translation helper for `fixtures/confidential/`.         |
 | `update_auth_api_keys.py`       | Rotate API keys against a running instance.                      |
-| `test-api.sh`                   | Curl smoke checks against a running instance.                    |
+| `test-api.sh`                   | HTTPie smoke checks against a running instance.                    |
 | `espo_crm/`                     | Adapters / utilities for the EspoCRM integration.                |
 
 For interactive in-process exploration of the same corpus (no server,

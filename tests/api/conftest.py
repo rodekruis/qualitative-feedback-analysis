@@ -86,18 +86,6 @@ FAKE_TENANT_ID = "tenant-test"
 FAKE_API_KEY_NAME = "test-key"
 
 
-def _zero_usage_metrics() -> UsageMetrics:
-    """Return a zero-filled UsageMetrics for use in fake repository stubs."""
-    return UsageMetrics(
-        total_calls=0,
-        failed_calls=0,
-        total_cost_usd=Decimal("0"),
-        call_duration=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        input_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-        output_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-    )
-
-
 class FakeService:
     """Fake application service backing every use case, for API-level tests.
 
@@ -264,7 +252,7 @@ class FakeUsageRepository(UsageRepositoryPort):
             call_duration=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
             input_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
             output_tokens=DistributionStats(avg=0, min=0, max=0, p5=0, p95=0, total=0),
-            llm_call_stats=_zero_usage_metrics(),
+            llm_call_stats=UsageMetrics.zero(),
         )
 
     async def get_all_usage_by_tenant(self, from_=None, to=None):
@@ -283,7 +271,7 @@ class FakeUsageRepository(UsageRepositoryPort):
                 output_tokens=DistributionStats(
                     avg=0, min=0, max=0, p5=0, p95=0, total=0
                 ),
-                llm_call_stats=_zero_usage_metrics(),
+                llm_call_stats=UsageMetrics.zero(),
             )
         ]
 
@@ -303,7 +291,7 @@ class FakeUsageRepository(UsageRepositoryPort):
                 output_tokens=DistributionStats(
                     avg=0, min=0, max=0, p5=0, p95=0, total=0
                 ),
-                llm_call_stats=_zero_usage_metrics(),
+                llm_call_stats=UsageMetrics.zero(),
             )
         ]
 

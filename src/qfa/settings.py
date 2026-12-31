@@ -217,17 +217,11 @@ class OrchestratorSettings(BaseSettings):
     :class:`AnalyzeSettings`) so the eventual split into
     one-use-case-per-module (per ADR-011) doesn't require renaming
     env-vars in production. Only knobs that genuinely apply to *every*
-    use case — retry policy, token-budget estimation, metadata
-    allow-list — stay here.
+    use case, such as token-budget estimation, stay here.
     """
 
     model_config = SettingsConfigDict(env_prefix="ORCHESTRATOR_")
 
-    metadata_fields_to_include: list[str] = Field(default_factory=list)
-    retry_base_seconds: float = 1.0
-    retry_multiplier: float = 2.0
-    retry_jitter_factor: float = 0.5
-    retry_cap_seconds: float = 10.0
     chars_per_token: int = 4
 
 

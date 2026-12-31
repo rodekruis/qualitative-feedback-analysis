@@ -129,15 +129,12 @@ setting.
 
 ## Orchestrator (`ORCHESTRATOR_*`)
 
-Cross-cutting wiring shared by every use-case service (retry policy,
-token-budget estimation, metadata allow-list). Endpoint-specific tuning
-lives in its own settings group (see *Analyze* below) so the per-endpoint
-service split (ADR-011, ADR-017) didn't require renaming environment
-variables in production.
+Cross-cutting wiring shared by every use-case service. Endpoint-specific
+tuning lives in its own settings group (see *Analyze* below).
 
 | Variable | Required | Default | Notes |
 |---|---|---|---|
-| `ORCHESTRATOR_METADATA_FIELDS_TO_INCLUDE` | no | `[]` | JSON list. Metadata keys allowed to reach the LLM. |
+| `ORCHESTRATOR_CHARS_PER_TOKEN` | no | `4` | Characters per token, for the token-budget estimate. |
 
 ## Analyze (`ANALYZE_*`)
 
